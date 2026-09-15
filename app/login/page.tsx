@@ -3,22 +3,54 @@ import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { Eye, EyeOff, BarChart3, AlertCircle, LogIn, User } from 'lucide-react';
 
-// ─── Constants ────────────────────────────────────────────────────────────────
+// Constants
 
 const FONT_SANS = 'IBM Plex Sans, sans-serif';
 const FONT_MONO = 'IBM Plex Mono, monospace';
 
-// ─── Style Builders ───────────────────────────────────────────────────────────
+// Style Builders
 
 const styles = {
   page: {
     minHeight: '100vh',
-    background: '#f0f2f5',
+    background: '#ffffff',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
     fontFamily: FONT_SANS,
+  } as React.CSSProperties,
+
+  shell: {
+    width: '100%',
+    maxWidth: 1440,
+    minHeight: '100vh',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 0,
+    padding: '24px',
+  } as React.CSSProperties,
+
+  formCol: {
+    flex: '0 0 420px',
+    display: 'flex',
+    justifyContent: 'center',
+  } as React.CSSProperties,
+
+  illustrationCol: {
+    flex: '1 1 720px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '0 24px',
+  } as React.CSSProperties,
+
+  illustrationImg: {
+    width: '100%',
+    maxWidth: 680,
+    height: 'auto',
+    objectFit: 'contain',
   } as React.CSSProperties,
 
   card: (mounted: boolean): React.CSSProperties => ({
@@ -91,7 +123,7 @@ const styles = {
   }),
 };
 
-// ─── Input focus/blur handlers ────────────────────────────────────────────────
+// Input focus/blur handlers
 
 const inputFocusHandlers = {
   onFocus: (e: React.FocusEvent<HTMLInputElement>) => {
@@ -104,7 +136,7 @@ const inputFocusHandlers = {
   },
 };
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
+// Sub-components
 
 function LoadingSpinner() {
   return (
@@ -171,7 +203,19 @@ function CardLogo() {
   );
 }
 
-// ─── Login Form ───────────────────────────────────────────────────────────────
+// Illustration Panel
+
+function IllustrationPanel() {
+  return (
+    <img
+      src="/loginaset.jpg"
+      alt="SSS Dashboard Illustration"
+      style={styles.illustrationImg}
+    />
+  );
+}
+
+// Login Form
 
 function LoginForm() {
   const { login, user, loading } = useAuth();
@@ -316,7 +360,7 @@ function LoginForm() {
   );
 }
 
-// ─── Login Page ───────────────────────────────────────────────────────────────
+// Login Page
 
 export default function LoginPage() {
   return (
@@ -329,12 +373,26 @@ export default function LoginPage() {
           -webkit-box-shadow: 0 0 0 100px #f7f8fa inset !important;
           -webkit-text-fill-color: #111827 !important;
         }
+        /* Tambahkan Media Query Ini */
+        @media (max-width: 860px) {
+          .login-illustration-col { display: none !important; }
+        }
       `}</style>
 
       <div style={styles.page}>
-        <AuthProvider>
-          <LoginForm />
-        </AuthProvider>
+        <div style={styles.shell}>
+          <div className="login-illustration-col" style={{ ...styles.illustrationCol, order: 0 }}>
+            <IllustrationPanel />
+          </div>
+          
+          {/* Bungkus AuthProvider & LoginForm dengan formCol */}
+          <div style={{ ...styles.formCol, order: 1 }}>
+            <AuthProvider>
+              <LoginForm />
+            </AuthProvider>
+          </div>
+          
+        </div>
       </div>
     </>
   );
