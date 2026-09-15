@@ -375,12 +375,12 @@ export default function PlanProduksiTab({ theme }: Props) {
                       <td style={{ ...tdS, textAlign: 'right', color: t.text, borderRight: `1px solid ${t.border}` }}>{job.up}</td>
                       <td style={{ ...tdS, textAlign: 'right', color: t.text, fontWeight: 600, borderRight: `1px solid ${t.border}` }}>{qtyJop.toLocaleString('id-ID')}</td>
                       <td style={{ ...tdS, textAlign: 'right', borderRight: `1px solid ${t.border}` }}>
-                        <span style={{ color: isDone ? '#10b981' : isLow ? t.negText : t.text, fontWeight: 700 }}>
+                        <span style={{ color: t.text, fontWeight: 700 }}>
                           {qtyCetak.toLocaleString('id-ID')}
                         </span>
-                        <div style={{ height: 3, borderRadius: 2, background: t.borderCard, overflow: 'hidden', marginTop: 3, width: 56, marginLeft: 'auto' }}>
+                        {/* <div style={{ height: 3, borderRadius: 2, background: t.borderCard, overflow: 'hidden', marginTop: 3, width: 56, marginLeft: 'auto' }}>
                           <div style={{ height: '100%', width: `${Math.min(pct, 100)}%`, background: isDone ? '#10b981' : isLow ? '#ef4444' : '#6366f1', borderRadius: 2 }} />
-                        </div>
+                        </div> */}
                       </td>
 
                       {data.dates.map((d, di) => (
