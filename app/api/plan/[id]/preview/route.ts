@@ -29,7 +29,7 @@ export async function GET(
       FROM plan_jobs j
       WHERE j.upload_id = $1
       ORDER BY j.no_urut
-      LIMIT 10
+      LIMIT 100
     `, [uploadId]);
 
     return NextResponse.json({ success: true, data: rows });
