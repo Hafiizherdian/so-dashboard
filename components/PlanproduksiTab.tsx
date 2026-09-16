@@ -105,8 +105,7 @@ export default function PlanProduksiTab({ theme }: Props) {
       const mList = r.mesin_list ?? [];
       setMesinList(mList);
       
-      // Jika mesin yang sebelumnya dipilih tidak ada di list terbaru, 
-      // atau belum ada yang dipilih (awal load), set ke mesin pertama
+      // Jika mesin yang sebelumnya dipilih tidak ada di list terbaru, atau belum ada yang dipilih (awal load), set ke mesin pertama
       setFilterMesin(prev => {
         if (mList.length > 0 && !mList.includes(prev)) {
           return mList[0];
@@ -461,7 +460,7 @@ export default function PlanProduksiTab({ theme }: Props) {
         </div>
       </div>
 
-      {/* Delete confirm */}
+      {/* Delete*/}
       {delTarget && (
         <div onClick={e => e.target === e.currentTarget && setDelTarget(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, backdropFilter: 'blur(4px)' }}>
           <div style={{ background: t.cardbg, border: `1px solid ${t.borderCard}`, borderRadius: 16, padding: 22, width: '100%', maxWidth: 400, boxShadow: '0 16px 48px rgba(0,0,0,0.5)' }}>
