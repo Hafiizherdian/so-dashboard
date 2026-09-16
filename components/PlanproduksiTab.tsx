@@ -86,40 +86,89 @@ export default function PlanProduksiTab({ theme }: Props) {
   const [delTarget,      setDelTarget]      = useState<UploadRow | null>(null);
   const [deleting,       setDeleting]       = useState(false);
   const [toast,          setToast]          = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  
   const [selectedUpload, setSelectedUpload] = useState<string>('');
-  const [filterMesin,    setFilterMesin]    = useState<string>('all');
+  const [filterMesin,    setFilterMesin]    = useState<string>('');
 
   const showToast = (type: 'ok' | 'err', text: string) => {
     setToast({ type, text });
     setTimeout(() => setToast(null), 3500);
   };
 
+  // 1. Fungsi Ambil List Upload
   const loadUploads = async () => {
     const r = await apiJson('/api/plan?list=1');
     if (r.success) {
-      setUploads(r.data ?? []);
-      setMesinList(r.mesin_list ?? []);
+      const upData = r.data ?? [];
+      setUploads(upData);
+      
+      const mList = r.mesin_list ?? [];
+      setMesinList(mList);
+      
+      // Jika mesin yang sebelumnya dipilih tidak ada di list terbaru, 
+      // atau belum ada yang dipilih (awal load), set ke mesin pertama
+      setFilterMesin(prev => {
+        if (mList.length > 0 && !mList.includes(prev)) {
+          return mList[0];
+        }
+        return prev;
+      });
     }
   };
 
+  // 2. Fungsi Ambil Data JOP
   const loadData = async (uploadId?: string, mesin?: string) => {
     setLoading(true);
     try {
       const p = new URLSearchParams();
       if (uploadId) p.set('upload_id', uploadId);
-      else if (mesin && mesin !== 'all') p.set('mesin', mesin);
+      else if (mesin) p.set('mesin', mesin);
+      
       const r = await apiJson(`/api/plan?${p}`);
       if (r.success) setData(r.data ?? EMPTY_DATA);
-    } finally { setLoading(false); }
+      else setData(EMPTY_DATA);
+    } finally { 
+      setLoading(false); 
+    }
   };
 
+  // 3. Hanya load list uploads di awal
   useEffect(() => {
-    loadUploads().then(() => loadData());
+    loadUploads();
   }, []);
 
+  // 4. Data uploads difilter berdasarkan mesin yang aktif
+  const filteredUploads = useMemo(() => {
+    return filterMesin
+      ? uploads.filter((u: UploadRow) => u.nama_mesin === filterMesin)
+      : uploads;
+  }, [filterMesin, uploads]);
+
+  // 5. AUTO-SYNC PERIODE: Jika mesin ganti, otomatis pilih periode (upload) terbarunya
   useEffect(() => {
+    if (filteredUploads.length > 0) {
+      // Cek apakah ID selectedUpload saat ini adalah milik mesin yang dipilih
+      const isExist = filteredUploads.some(u => u.id === selectedUpload);
+      // Jika tidak valid (karena baru ganti mesin), otomatis pilih yang paling baru
+      if (!isExist) {
+        setSelectedUpload(filteredUploads[0].id);
+      }
+    } else {
+      // Kosongkan periode jika mesin belum punya data
+      if (selectedUpload !== '') {
+        setSelectedUpload('');
+      }
+    }
+  }, [filteredUploads, selectedUpload]);
+
+  // 6. TAMPILKAN DATA: Setiap kali periode berubah, ambil data JOP-nya
+  useEffect(() => {
+    // Tahan proses fetch jika selectedUpload belum beradaptasi dengan mesin baru
+    if (filteredUploads.length > 0 && !filteredUploads.some(u => u.id === selectedUpload)) {
+      return;
+    }
     loadData(selectedUpload || undefined, filterMesin);
-  }, [selectedUpload, filterMesin]);
+  }, [selectedUpload, filterMesin, filteredUploads]);
 
   const handleDelete = async () => {
     if (!delTarget) return;
@@ -129,28 +178,21 @@ export default function PlanProduksiTab({ theme }: Props) {
       if (r.success) {
         showToast('ok', 'Data berhasil dihapus');
         setDelTarget(null);
-        if (selectedUpload === delTarget.id) setSelectedUpload('');
-        await loadUploads();
-        await loadData();
+        await loadUploads(); // Akan otomatis memicu auto-sync & render ulang tabel
       } else showToast('err', r.error || 'Gagal menghapus');
     } finally { setDeleting(false); }
   };
 
-  // DETEKSI SHIFT SECARA DINAMIS
-  // Menghitung daftar shift unik yang ada di dalam data.shifts (misal [1, 2] atau [1, 2, 3])
-  // Jika data kosong, default ke [1, 2] agar struktur tabel tidak rusak.
   const activeShifts = useMemo(() => {
     if (!data.shifts || data.shifts.length === 0) return [1, 2];
     const shiftsSet = new Set<number>();
     data.shifts.forEach(s => {
       if (s.shift) shiftsSet.add(Number(s.shift));
     });
-    // Diurutkan dari shift terkecil ke terbesar
     const sortedShifts = Array.from(shiftsSet).sort((a, b) => a - b);
     return sortedShifts.length > 0 ? sortedShifts : [1, 2];
   }, [data.shifts]);
 
-  // shiftIndex: key = "jobId_tanggal_shift"
   const shiftIndex = useMemo(() => {
     const idx: Record<string, number> = {};
     data.shifts.forEach(s => {
@@ -159,12 +201,10 @@ export default function PlanProduksiTab({ theme }: Props) {
     return idx;
   }, [data.shifts]);
 
-  // KPI
   const totalQtyJop   = data.jobs.reduce((s, j) => s + Number(j.qty_jop),   0);
   const totalQtyCetak = data.jobs.reduce((s, j) => s + Number(j.qty_cetak), 0);
   const progressPct   = totalQtyJop > 0 ? (totalQtyCetak / totalQtyJop) * 100 : 0;
 
-  // Total per kolom (tanggal, shift)
   const colTotals = useMemo(() => {
     const tot: Record<string, number> = {};
     data.shifts.forEach(s => {
@@ -174,11 +214,6 @@ export default function PlanProduksiTab({ theme }: Props) {
     return tot;
   }, [data.shifts]);
 
-  const filteredUploads = filterMesin === 'all'
-    ? uploads
-    : uploads.filter(u => u.nama_mesin === filterMesin);
-
-  // Styles 
   const thS: React.CSSProperties = {
     padding: '7px 10px', fontSize: 9, fontWeight: 700, textTransform: 'uppercase',
     letterSpacing: '0.07em', color: t.textMuted, borderBottom: `1px solid ${t.border}`,
@@ -189,19 +224,18 @@ export default function PlanProduksiTab({ theme }: Props) {
     borderBottom: `1px solid ${t.border}`, whiteSpace: 'nowrap',
   };
   const selS: React.CSSProperties = {
-  height: 28, padding: '0 22px 0 8px', fontSize: 11, borderRadius: 6,
-  background: t.inputBg, border: `1px solid ${t.borderInput}`,
-  color: t.text, outline: 'none', fontFamily: FONT_MONO, cursor: 'pointer',
-  colorScheme: theme === 'dark' ? 'dark' : 'light',
-  appearance: 'none',
-  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 24 24' fill='none' stroke='${theme === 'dark' ? '%23aaa' : '%23555'}' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`,
-  backgroundRepeat: 'no-repeat',
-  backgroundPosition: 'right 6px center',
-};
+    height: 28, padding: '0 22px 0 8px', fontSize: 11, borderRadius: 6,
+    background: t.inputBg, border: `1px solid ${t.borderInput}`,
+    color: t.text, outline: 'none', fontFamily: FONT_MONO, cursor: 'pointer',
+    colorScheme: theme === 'dark' ? 'dark' : 'light',
+    appearance: 'none',
+    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 24 24' fill='none' stroke='${theme === 'dark' ? '%23aaa' : '%23555'}' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`,
+    backgroundRepeat: 'no-repeat',
+    backgroundPosition: 'right 6px center',
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {/* CSS untuk Sticky Kolom di Mobile */}
       <style>{`
         @media (max-width: 768px) {
           .sticky-col-mobile {
@@ -209,13 +243,11 @@ export default function PlanProduksiTab({ theme }: Props) {
             left: 0 !important;
             z-index: 2 !important;
             background-color: var(--bg-color) !important;
-            /* Tambahan shadow agar terlihat jelas batasnya saat menimpa kolom lain */
             box-shadow: 3px 0 5px -2px rgba(0,0,0,0.1); 
           }
           th.sticky-col-mobile {
             z-index: 3 !important;
           }
-          /* Menangani background saat baris di-hover atau ditekan agar TIDAK tembus pandang */
           tr:hover td.sticky-col-mobile,
           tr:active td.sticky-col-mobile {
             background-color: var(--bg-color) !important;
@@ -223,7 +255,7 @@ export default function PlanProduksiTab({ theme }: Props) {
           }
         }
       `}</style>
-      {/* Toast */}
+      
       {toast && (
         <div style={{ position: 'fixed', top: 16, right: 16, zIndex: 9999, display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderRadius: 10, background: t.cardbg, border: `1px solid ${toast.type === 'ok' ? t.posBorder : t.negBorder}`, color: toast.type === 'ok' ? t.posText : t.negText, fontSize: 12, fontFamily: FONT_MONO, boxShadow: '0 8px 24px rgba(0,0,0,0.3)' }}>
           {toast.type === 'ok' ? <CheckCircle size={13} /> : <X size={13} />}{toast.text}
@@ -235,18 +267,27 @@ export default function PlanProduksiTab({ theme }: Props) {
         <Filter size={11} color={t.textMuted} />
         <span style={{ fontSize: 10, color: t.textMuted, fontFamily: FONT_MONO }}>Filter</span>
 
-        <select style={selS} value={filterMesin} onChange={e => { setFilterMesin(e.target.value); setSelectedUpload(''); }}>
-          <option value="all">Semua Mesin</option>
+        {/* Dropdown Mesin - Cukup setFilterMesin saja */}
+        <select 
+          style={selS} 
+          value={filterMesin} 
+          onChange={e => setFilterMesin(e.target.value)}
+        >
+          {mesinList.length === 0 && <option value="">Belum ada mesin</option>}
           {mesinList.map(m => <option key={m} value={m}>{m}</option>)}
         </select>
 
+        {/* Dropdown Periode (Otomatis menyesuaikan dengan state filteredUploads) */}
         <select style={{ ...selS, minWidth: 250 }} value={selectedUpload} onChange={e => setSelectedUpload(e.target.value)}>
-          <option value="">{filteredUploads.length ? 'Terbaru' : '— Belum ada upload —'}</option>
-          {filteredUploads.map(u => (
-            <option key={u.id} value={u.id}>
-              {u.nama_mesin} · {fmtDate(u.minggu_awal)}–{fmtDate(u.minggu_akhir)} ({u.total_jobs} JOP)
-            </option>
-          ))}
+          {filteredUploads.length === 0 ? (
+            <option value="">— Belum ada upload —</option>
+          ) : (
+            filteredUploads.map(u => (
+              <option key={u.id} value={u.id}>
+                Periode: {fmtDate(u.minggu_awal)} – {fmtDate(u.minggu_akhir)} ({u.total_jobs} JOP)
+              </option>
+            ))
+          )}
         </select>
 
         <div style={{ flex: 1 }} />
@@ -300,9 +341,6 @@ export default function PlanProduksiTab({ theme }: Props) {
       {/* Tabel pivot */}
       <div style={{ background: t.cardbg, border: `1px solid ${t.borderCard}`, borderRadius: 13, overflow: 'hidden', boxShadow: t.shadowCard }}>
         <div style={{ padding: '10px 14px', borderBottom: `1px solid ${t.border}`, display: 'flex', alignItems: 'center', gap: 8 }}>
-          {/* <div style={{ width: 24, height: 24, borderRadius: 7, background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <ClipboardList size={12} color="#818cf8" />
-          </div> */}
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, color: t.text }}>{data.nama_mesin || 'Plan Produksi'}</div>
             <div style={{ fontSize: 9, color: t.text, fontFamily: FONT_MONO }}>
@@ -333,7 +371,6 @@ export default function PlanProduksiTab({ theme }: Props) {
                   <th rowSpan={2} style={{ ...thS, textAlign: 'right', borderRight: `1px solid ${t.border}` }}>Qty JOP</th>
                   <th rowSpan={2} style={{ ...thS, textAlign: 'right', borderRight: `1px solid ${t.border}`, minWidth: 90 }}>Qty Plan Cetak</th>
                   {data.dates.map((d, di) => (
-                    // colSpan diganti secara dinamis menyesuaikan jumlah shift yang aktif
                     <th key={d} colSpan={activeShifts.length} style={{ ...thS, textAlign: 'center', borderRight: `1px solid ${t.border}`, background: di % 2 === 0 ? 'rgba(99,102,241,0.08)' : 'rgba(16,185,129,0.07)', color: di % 2 === 0 ? t.card1text : t.card2text, minWidth: 80 }}>
                       {fmtDate(d)}
                     </th>
@@ -378,9 +415,6 @@ export default function PlanProduksiTab({ theme }: Props) {
                         <span style={{ color: t.text, fontWeight: 700 }}>
                           {qtyCetak.toLocaleString('id-ID')}
                         </span>
-                        {/* <div style={{ height: 3, borderRadius: 2, background: t.borderCard, overflow: 'hidden', marginTop: 3, width: 56, marginLeft: 'auto' }}>
-                          <div style={{ height: '100%', width: `${Math.min(pct, 100)}%`, background: isDone ? '#10b981' : isLow ? '#ef4444' : '#6366f1', borderRadius: 2 }} />
-                        </div> */}
                       </td>
 
                       {data.dates.map((d, di) => (
