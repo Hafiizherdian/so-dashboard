@@ -2,6 +2,24 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getTokenFromRequest, hasMenuAccess } from '@/lib/auth';
 import { query, initDb } from '@/lib/db';
 
+const NAMA_BULAN = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+
+// Dipakai untuk entri manual (form Tambah/Edit di UI, input <month>).
+// Upload Excel tidak lewat sini — periodenya diambil dari isi file (lihat /api/kertas/upload).
+function periodeMonthToRange(periode: string) {
+  const [y, m] = periode.split('-').map(Number);
+  const awal = new Date(Date.UTC(y, m - 1, 1));
+  const akhir = new Date(Date.UTC(y, m, 0)); // hari terakhir bulan itu
+  return {
+    periode_awal: awal.toISOString().slice(0, 10),
+    periode_akhir: akhir.toISOString().slice(0, 10),
+    periode_label: `${NAMA_BULAN[m - 1]} ${y}`,
+  };
+}
+
 export async function GET(req: NextRequest) {
   try {
     const payload = await getTokenFromRequest(req);
@@ -22,18 +40,39 @@ export async function GET(req: NextRequest) {
     const merk = p.get('merk');
     if (merk && merk !== 'all') { conds.push(`merk = $${i++}`); vals.push(merk); }
 
-    const periode = p.get('periode');
-    if (periode && periode !== 'all') { conds.push(`periode = $${i++}`); vals.push(periode); }
+    // periode_akhir:
+    //  - tidak dikirim / kosong -> default ke data TERBARU (MAX periode_akhir)
+    //  - 'all'                  -> tampilkan semua periode sekaligus
+    //  - tanggal spesifik (YYYY-MM-DD) -> filter periode itu saja
+    const periodeAkhir = p.get('periode_akhir');
+    if (periodeAkhir === 'all') {
+      // no-op, tidak difilter
+    } else if (periodeAkhir) {
+      conds.push(`periode_akhir = $${i++}`);
+      vals.push(periodeAkhir);
+    } else {
+      conds.push(`periode_akhir = (SELECT MAX(periode_akhir) FROM kertas_stok)`);
+    }
 
     const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
 
     const rows = await query(
-      `SELECT id, produk, jenis_kertas, gramasi, merk, ukuran_kertas,
-              lebar, panjang, unit, saldo_awal, masuk, keluar, saldo_akhir,
-              periode, keterangan, created_at
+      `SELECT id, produk, jenis_kertas, gramasi::FLOAT, merk, ukuran_kertas,
+              lebar, panjang, unit, saldo_awal::FLOAT, masuk::FLOAT, keluar::FLOAT, saldo_akhir::FLOAT,
+              TO_CHAR(periode_awal, 'YYYY-MM-DD') AS periode_awal, 
+              TO_CHAR(periode_akhir, 'YYYY-MM-DD') AS periode_akhir,
+              periode_label, keterangan, created_at
        FROM kertas_stok
        ${where}
-       ORDER BY jenis_kertas, gramasi, merk, produk`,
+       -- UBAH BAGIAN ORDER BY DI BAWAH INI
+       ORDER BY 
+         jenis_kertas, 
+         gramasi, 
+         merk, 
+         -- Sort 1: Urutkan alfabet aslinya (tanpa angka)
+         regexp_replace(produk, '\\d', '', 'g'), 
+         -- Sort 2: Ekstrak angkanya saja dan ubah ke FLOAT agar 100 < 1001
+         NULLIF(regexp_replace(produk, '\\D', '', 'g'), '')::FLOAT`,
       vals
     );
 
@@ -67,15 +106,17 @@ export async function POST(req: NextRequest) {
 
     const saldo_akhir = Number(saldo_awal) + Number(masuk) - Number(keluar);
     const ukuran_kertas = `${gramasi} x ${lebar} x ${panjang}`;
+    const { periode_awal, periode_akhir, periode_label } = periodeMonthToRange(periode);
 
     const result = await query<{ id: string }>(
       `INSERT INTO kertas_stok
          (produk, jenis_kertas, gramasi, merk, ukuran_kertas, lebar, panjang, unit,
-          saldo_awal, masuk, keluar, saldo_akhir, periode, keterangan)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+          saldo_awal, masuk, keluar, saldo_akhir, periode_awal, periode_akhir, periode_label, keterangan)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
        RETURNING id`,
       [produk, jenis_kertas, Number(gramasi), merk, ukuran_kertas, Number(lebar), Number(panjang),
-       unit, Number(saldo_awal), Number(masuk), Number(keluar), saldo_akhir, periode, keterangan || '']
+       unit, Number(saldo_awal), Number(masuk), Number(keluar), saldo_akhir,
+       periode_awal, periode_akhir, periode_label, keterangan || '']
     );
 
     return NextResponse.json({ success: true, data: { id: result[0].id } });
@@ -107,17 +148,18 @@ export async function PUT(req: NextRequest) {
 
     const saldo_akhir = Number(saldo_awal) + Number(masuk) - Number(keluar);
     const ukuran_kertas = `${gramasi} x ${lebar} x ${panjang}`;
+    const { periode_awal, periode_akhir, periode_label } = periodeMonthToRange(periode);
 
     await query(
       `UPDATE kertas_stok SET
          produk=$1, jenis_kertas=$2, gramasi=$3, merk=$4, ukuran_kertas=$5,
          lebar=$6, panjang=$7, unit=$8,
          saldo_awal=$9, masuk=$10, keluar=$11, saldo_akhir=$12,
-         periode=$13, keterangan=$14
-       WHERE id=$15`,
+         periode_awal=$13, periode_akhir=$14, periode_label=$15, keterangan=$16
+       WHERE id=$17`,
       [produk, jenis_kertas, Number(gramasi), merk, ukuran_kertas, Number(lebar), Number(panjang),
        unit, Number(saldo_awal), Number(masuk), Number(keluar), saldo_akhir,
-       periode, keterangan || '', id]
+       periode_awal, periode_akhir, periode_label, keterangan || '', id]
     );
 
     return NextResponse.json({ success: true });

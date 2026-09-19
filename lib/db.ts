@@ -99,7 +99,7 @@ export async function initDb(): Promise<void> {
       )
     `);
 
-    // 4. === TABEL BARU: SO OUTSTANDING ===
+    // 4. TABEL: SO OUTSTANDING
     // Digunakan untuk menyimpan data pesanan yang belum terkirim sepenuhnya
     await query(`
       CREATE TABLE IF NOT EXISTS so_outstanding (
@@ -144,6 +144,31 @@ await query(`
     created_at  TIMESTAMPTZ DEFAULT NOW()
   )
 `);
+
+    // ── Periode kertas_stok kini diambil dari baris tanggal di file
+    // Excel ("1 SEP 2026 S/D. 15 SEP 2026"), bukan lagi dipilih manual
+    // saat upload. Kolom `periode` (VARCHAR(7), format lama) dibiarkan
+    // ada untuk kompatibilitas riwayat data lama, tapi tidak dipakai
+    // lagi oleh route upload/list/summary — semua pindah ke
+    // periode_awal/periode_akhir (DATE) + periode_label (teks asli dari
+    // file, ditampilkan apa adanya di UI).
+    await query(`ALTER TABLE kertas_stok ADD COLUMN IF NOT EXISTS periode_awal  DATE`);
+    await query(`ALTER TABLE kertas_stok ADD COLUMN IF NOT EXISTS periode_akhir DATE`);
+    await query(`ALTER TABLE kertas_stok ADD COLUMN IF NOT EXISTS periode_label VARCHAR(80)`);
+
+    // Tabel riwayat upload stok kertas
+    await query(`
+      CREATE TABLE IF NOT EXISTS kertas_uploads (
+        id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        filename      VARCHAR(500) NOT NULL,
+        record_count  INTEGER DEFAULT 0,
+        uploaded_by   VARCHAR(200),
+        uploaded_at   TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    await query(`ALTER TABLE kertas_uploads ADD COLUMN IF NOT EXISTS periode_awal  DATE`);
+    await query(`ALTER TABLE kertas_uploads ADD COLUMN IF NOT EXISTS periode_akhir DATE`);
+    await query(`ALTER TABLE kertas_uploads ADD COLUMN IF NOT EXISTS periode_label VARCHAR(80)`);
 
     // Tabel header WIP / batch upload WIP
 await query(`
@@ -349,11 +374,9 @@ await query(`
   ORDER BY rep.id, r.row_order
 `);
 
-// ══════════════════════════════════════════════════════════
 // STOCK LEVEL PABRIK — upload mingguan (Stok Pabrik, Pengiriman SSS,
 // Stok Aktual, WIP, BJ, Kiriman, Plan Produksi, Keterangan).
 // Header per batch upload (1 periode minggu) + baris per kode_brand+kode_pabrik+jenis_etiket.
-// ══════════════════════════════════════════════════════════
 
 await query(`
   CREATE TABLE IF NOT EXISTS stock_level_uploads (
@@ -406,7 +429,7 @@ await query(`
   )
 `);
 
-    // ── MIGRASI utk tabel stock_level_rows yang SUDAH ADA sebelum
+    // MIGRASI utk tabel stock_level_rows yang SUDAH ADA sebelum
     // perubahan ini. CREATE TABLE IF NOT EXISTS di atas TIDAK akan
     // jalan lagi kalau tabelnya sudah pernah dibuat sebelumnya —
     // makanya perlu ALTER eksplisit di sini. ──
@@ -460,7 +483,15 @@ await query(`
 
     await query(`CREATE INDEX IF NOT EXISTS idx_ks_jenis   ON kertas_stok(jenis_kertas)`);
     await query(`CREATE INDEX IF NOT EXISTS idx_ks_merk    ON kertas_stok(merk)`);
+    // Index lama berbasis kolom `periode` (bulan manual) — dibiarkan untuk
+    // kompatibilitas data historis, walau sudah tidak dipakai query baru.
     await query(`CREATE INDEX IF NOT EXISTS idx_ks_periode ON kertas_stok(periode)`);
+    // Index baru: semua query list/summary/replace sekarang filter & sort
+    // berdasarkan periode_akhir (tanggal asli dari file Excel).
+    await query(`CREATE INDEX IF NOT EXISTS idx_ks_periode_akhir ON kertas_stok(periode_akhir)`);
+    await query(`CREATE INDEX IF NOT EXISTS idx_ku_periode_akhir ON kertas_uploads(periode_akhir)`);
+    await query('ALTER TABLE kertas_uploads ALTER COLUMN periode DROP NOT NULL');
+    await query('ALTER TABLE kertas_stok ALTER COLUMN periode DROP NOT NULL')
 
 
     // Indexing untuk Sales

@@ -44,7 +44,7 @@ function fmtDate(iso: string): string {
 type SortKey = 'tanggal' | 'mesin' | 'proses' | 'qty_baik' | 'qty_rusak' | 'qty_plan';
 type SortDir = 'asc' | 'desc';
 
-// ── Breakpoint hook ──
+// Breakpoint hook
 function useBreakpoint() {
   const [bp, setBp] = useState<'mobile' | 'tablet' | 'desktop'>('desktop');
   useEffect(() => {

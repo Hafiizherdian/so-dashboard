@@ -10,18 +10,15 @@ import { STOCK_LEVEL_COLUMNS, stockColId, isStockColId, stripStockColPrefix, Rol
 
 interface Props { theme: Theme; }
 
-// ══════════════════════════════════════════════════════════
 // KONTRAK DATA (API CONTRACT)
-// Backend cukup mengembalikan bentuk ini di /api/stock-level-pabrik
-// Semua nilai yang berasal dari upload (stok pabrik, pengiriman SSS,
-// stok aktual, WIP, BJ, kiriman, plan produksi) diisi backend — kalau
-// upload untuk periode itu belum ada, kirim 0 / null, jangan di-skip.
+// Backend cukup mengembalikan bentuk ini di /api/stock-level-pabrik Semua nilai yang berasal dari upload (stok pabrik, pengiriman SSS, stok aktual, WIP, BJ, kiriman, plan produksi) diisi backend 
+// kalau upload untuk periode itu belum ada, kirim 0 / null, jangan di-skip.
 //
 // jenis_etiket & tipe adalah 2 DIMENSI TERPISAH:
 //   jenis_etiket (Level 1, dari section Excel)  : 'UV' | 'Konven' | '-'
 //   tipe         (Level 2, dari prefix baris)   : 'Etiket' | 'Inner' | 'Dos' | 'Slop Dos'
 // Nested: tipe selalu ada DI DALAM salah satu jenis_etiket.
-// ══════════════════════════════════════════════════════════
+
 
 export interface StockLevelRawRow {
   id:           string;                 // kode_pabrik + kode_brand + jenis_etiket + tipe, unik per baris

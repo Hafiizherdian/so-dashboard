@@ -1,9 +1,5 @@
 'use client';
-import React, { useState, useEffect, useMemo } from 'react';
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Cell,
-} from 'recharts';
+import React, { useState, useEffect } from 'react';
 import {
   Layers, Search, TrendingDown,
   TrendingUp, Package, ChevronUp, ChevronDown,
@@ -28,10 +24,14 @@ interface KertasRow {
   masuk: number;
   keluar: number;
   saldo_akhir: number;
-  periode: string;
+  periode_awal: string;
+  periode_akhir: string;
+  periode_label: string;
   keterangan?: string;
   created_at: string;
 }
+
+interface PeriodeOption { periode_akhir: string; label: string; }
 
 interface KertasSummary {
   total_produk: number;
@@ -40,22 +40,36 @@ interface KertasSummary {
   total_saldo: number;
   jenis_list: string[];
   merk_list: string[];
+  periode_options: PeriodeOption[];
 }
 
 type SortKey = 'produk' | 'saldo_akhir' | 'masuk' | 'keluar' | 'gramasi';
 type SortDir = 'asc' | 'desc';
 
+// Disamakan dengan output parser di route.ts (upload Excel) — semua UPPERCASE,
+// mencakup 13 jenis kertas yang muncul di data riil.
+// Tambahkan di sini kalau ada jenis kertas baru yang masuk lewat upload.
 const JENIS_COLORS: Record<string, string> = {
-  'Art Carton': '#6366f1',
-  'Art Paper':  '#10b981',
-  'Duplex':     '#f59e0b',
-  'Ivory':      '#8b5cf6',
-  'Kraft':      '#f97316',
-  'Lainnya':    '#94a3b8',
+  'ART CARTON':             '#6366f1',
+  'ART PAPER':              '#10b981',
+  'DUPLEX COATED':          '#0ea5e9',
+  'DUPLEX':                 '#f59e0b',
+  'IVORY':                  '#8b5cf6',
+  'KRAFT':                  '#f97316',
+  'CHIPBOARD':              '#14b8a6',
+  'TRIPLEX BOARD':          '#ec4899',
+  'SILVER METALIZE BOARD':  '#64748b',
+  'YELLOW BOARD':           '#eab308',
+  'SAVVIPAK':               '#a855f7',
+  'STIKER':                 '#22c55e',
+  'BB':                     '#f43f5e',
+  'LAINNYA':                '#94a3b8',
 };
 
+// Case-insensitive: aman kalau ada data lama/campuran ("Art Carton" vs "ART CARTON")
 function getJenisColor(jenis: string): string {
-  return JENIS_COLORS[jenis] || CC[Object.keys(JENIS_COLORS).length % CC.length];
+  const key = (jenis || '').trim().toUpperCase();
+  return JENIS_COLORS[key] || CC[Object.keys(JENIS_COLORS).length % CC.length];
 }
 
 // Breakpoint hook
@@ -89,7 +103,11 @@ const EMPTY_FORM: FormData = {
   keterangan: '',
 };
 
-const JENIS_OPTIONS = ['Art Carton', 'Art Paper', 'Duplex', 'Ivory', 'Kraft', 'Lainnya'];
+const JENIS_OPTIONS = [
+  'ART CARTON', 'ART PAPER', 'DUPLEX COATED', 'DUPLEX', 'IVORY', 'KRAFT',
+  'CHIPBOARD', 'TRIPLEX BOARD', 'SILVER METALIZE BOARD', 'YELLOW BOARD',
+  'SAVVIPAK', 'STIKER', 'BB', 'LAINNYA',
+];
 const UNIT_OPTIONS  = ['lbr', 'rim', 'kg', 'rol'];
 
 function FormModal({
@@ -106,7 +124,8 @@ function FormModal({
       lebar: String(initial.lebar), panjang: String(initial.panjang),
       unit: initial.unit, saldo_awal: String(initial.saldo_awal),
       masuk: String(initial.masuk), keluar: String(initial.keluar),
-      periode: initial.periode, keterangan: initial.keterangan || '',
+      periode: (initial.periode_akhir || '').slice(0, 7) || new Date().toISOString().slice(0, 7),
+      keterangan: initial.keterangan || '',
     } : EMPTY_FORM
   );
   const [saving, setSaving] = useState(false);
@@ -264,13 +283,14 @@ export default function KertasTab({ theme }: Props) {
   const isMobile = bp === 'mobile';
 
   const [rows, setRows]       = useState<KertasRow[]>([]);
-  const [summary, setSummary] = useState<KertasSummary>({ total_produk: 0, total_masuk: 0, total_keluar: 0, total_saldo: 0, jenis_list: [], merk_list: [] });
+  const [summary, setSummary] = useState<KertasSummary>({ total_produk: 0, total_masuk: 0, total_keluar: 0, total_saldo: 0, jenis_list: [], merk_list: [], periode_options: [] });
   const [loading, setLoading] = useState(true);
 
   const [search,        setSearch]        = useState('');
   const [filterJenis,   setFilterJenis]   = useState('all');
   const [filterMerk,    setFilterMerk]    = useState('all');
-  const [filterPeriode, setFilterPeriode] = useState('all');
+  // '' = data terbaru (default), 'all' = semua periode, atau nilai periode_akhir spesifik
+  const [filterPeriode, setFilterPeriode] = useState('');
   const [sortKey,       setSortKey]       = useState<SortKey>('produk');
   const [sortDir,       setSortDir]       = useState<SortDir>('asc');
 
@@ -290,10 +310,14 @@ export default function KertasTab({ theme }: Props) {
       const p = new URLSearchParams();
       if (filterJenis   !== 'all') p.set('jenis_kertas', filterJenis);
       if (filterMerk    !== 'all') p.set('merk',         filterMerk);
-      if (filterPeriode !== 'all') p.set('periode',      filterPeriode);
+      if (filterPeriode)           p.set('periode_akhir', filterPeriode); // kosong = biarkan backend pilih data terbaru
+
+      const sp = new URLSearchParams();
+      if (filterPeriode) sp.set('periode_akhir', filterPeriode);
+
       const [dataRes, sumRes] = await Promise.all([
         apiJson(`/api/kertas?${p}`),
-        apiJson('/api/kertas/summary'),
+        apiJson(`/api/kertas/summary?${sp}`),
       ]);
       if (dataRes.success) setRows(dataRes.data);
       if (sumRes.success)  setSummary(sumRes.data);
@@ -316,8 +340,6 @@ export default function KertasTab({ theme }: Props) {
     if (k === sortKey) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
     else { setSortKey(k); setSortDir('desc'); }
   };
-
-  const periodeList = Array.from(new Set(rows.map(r => r.periode))).sort().reverse();
 
   const filtered = rows
     .filter(r => {
@@ -349,6 +371,10 @@ export default function KertasTab({ theme }: Props) {
     total_keluar: filtered.reduce((s, r) => s + Number(r.keluar      || 0), 0),
     total_saldo:  filtered.reduce((s, r) => s + Number(r.saldo_akhir || 0), 0),
   };
+
+  const activePeriodeLabel = filterPeriode === 'all'
+    ? 'semua periode'
+    : rows[0]?.periode_label;
 
   const SortIcon = ({ k }: { k: SortKey }) =>
     k === sortKey
@@ -398,7 +424,7 @@ export default function KertasTab({ theme }: Props) {
         </div>
       )}
 
-      {/* KPI Cards */}
+      {/* KPI Cards Utama */}
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)', gap: 12 }}>
         {[
           { label: 'Total Produk Kertas', value: summaryLocal.total_produk.toLocaleString('id-ID'), sub: `${jenisSet.length} jenis`, color: t.card1text, bg: t.card1bg, border: t.card1border, icon: <Package size={14} /> },
@@ -409,7 +435,7 @@ export default function KertasTab({ theme }: Props) {
           <div key={card.label} style={{ borderRadius: 13, padding: '14px 16px', background: card.bg, border: `1px solid ${card.border}` }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
               <span style={{ fontSize: 9, fontFamily: FONT_MONO, textTransform: 'uppercase', letterSpacing: '0.1em', color: card.color, fontWeight: 700 }}>{card.label}</span>
-              <span style={{ color: card.color, opacity: 0.6 }}>{card.icon}</span>
+              <span style={{ color: card.color, opacity: 0.6 }}></span>
             </div>
             <div style={{ fontSize: isMobile ? 18 : 22, fontWeight: 800, color: t.text, fontFamily: FONT_MONO, letterSpacing: '-0.04em', lineHeight: 1 }}>{card.value}</div>
             <div style={{ fontSize: 9.5, color: t.textMuted, fontFamily: FONT_MONO, marginTop: 5 }}>{card.sub}</div>
@@ -417,33 +443,43 @@ export default function KertasTab({ theme }: Props) {
         ))}
       </div>
 
-      {/* Chart */}
+      {/* Mini KPI Ringkasan Pengganti Chart / Tabel */}
       {chartData.length > 0 && (
-        <div style={{ background: t.cardbg, border: `1px solid ${t.borderCard}`, borderRadius: 13, padding: '12px 14px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 10 }}>
-            <div style={{ width: 22, height: 22, borderRadius: 6, background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Layers size={11} color="#818cf8" /></div>
-            <span style={{ fontSize: 11, fontWeight: 700, color: t.text }}>Saldo Stok per Jenis Kertas</span>
+        <div style={{ background: t.cardbg, border: `1px solid ${t.borderCard}`, borderRadius: 13, padding: '14px' }}>
+          
+          {/* 1. HEADER (Tetap gunakan flex agar ikon dan teks sejajar) */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 12 }}>
+            <div style={{ width: 22, height: 22, borderRadius: 6, background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Layers size={11} color="#818cf8" />
+            </div>
+            <span style={{ fontSize: 11, fontWeight: 700, color: t.text }}>Ringkasan Saldo per Jenis Kertas</span>
           </div>
-          <ResponsiveContainer width="100%" height={isMobile ? 120 : 140}>
-            <BarChart data={chartData} margin={{ top: 2, right: 4, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke={t.gridStroke} vertical={false} />
-              <XAxis dataKey="jenis" tick={{ fontSize: 9, fill: t.textMuted, fontFamily: FONT_MONO }} axisLine={false} tickLine={false} />
-              <YAxis tickFormatter={(v: number) => v >= 1000 ? `${(v / 1000).toFixed(0)}rb` : String(v)} tick={{ fontSize: 9, fill: t.textMuted, fontFamily: FONT_MONO }} axisLine={false} tickLine={false} width={44} />
-              <Tooltip
-                contentStyle={{ background: t.tooltipBg, border: `1px solid ${t.tooltipBorder}`, borderRadius: 8, fontSize: 11, fontFamily: FONT_MONO }}
-                labelStyle={{ color: t.text, fontWeight: 700 }}
-                itemStyle={{ color: t.textSub }}
-                formatter={(v: any) => v.toLocaleString('id-ID')}
-              />
-              <Bar dataKey="saldo" name="Saldo Akhir" radius={[3, 3, 0, 0]} maxBarSize={40}>
-                {chartData.map((d, i) => <Cell key={i} fill={d.color} />)}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+          
+          {/* 2. KONTEN KARTU (Terapkan gridTemplateColumns di sini) */}
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(7, 1fr)', gap: 10 }}>
+            {chartData.map((d, i) => (
+              <div key={i} style={{ padding: '10px 12px', borderRadius: 10, border: `1px solid ${t.border}`, background: t.inputBg, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {/* <span style={{ width: 8, height: 8, borderRadius: '50%', background: d.color, flexShrink: 0 }}></span> */}
+                  <span style={{ fontSize: 9, fontWeight: 600, color: t.text, fontFamily: FONT_MONO, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={d.jenis}>
+                    {d.jenis}
+                  </span>
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: t.text, fontFamily: FONT_MONO, marginTop: 2 }}>
+                  {d.saldo.toLocaleString('id-ID')}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, fontFamily: FONT_MONO }}>
+                  <span style={{ color: '#10b981' }} title="Masuk">+{d.masuk.toLocaleString('id-ID')}</span>
+                  <span style={{ color: '#f43f5e' }} title="Keluar">{d.keluar.toLocaleString('id-ID')}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          
         </div>
       )}
 
-      {/* Table card */}
+      {/* Table card Utama */}
       <div style={{ background: t.cardbg, border: `1px solid ${t.borderCard}`, borderRadius: 13, overflow: 'hidden' }}>
         {/* Toolbar */}
         <div style={{ padding: '10px 14px', borderBottom: `1px solid ${t.border}`, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -451,7 +487,9 @@ export default function KertasTab({ theme }: Props) {
             <div style={{ width: 24, height: 24, borderRadius: 7, background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Layers size={12} color="#818cf8" /></div>
             <div>
               <div style={{ fontSize: 11, fontWeight: 700, color: t.text }}>Alokasi Kertas</div>
-              <div style={{ fontSize: 9, color: t.textMuted, fontFamily: FONT_MONO }}>{filtered.length} item</div>
+              <div style={{ fontSize: 9, color: t.textMuted, fontFamily: FONT_MONO }}>
+                {filtered.length} item{activePeriodeLabel ? ` · ${activePeriodeLabel}` : ''}
+              </div>
             </div>
           </div>
 
@@ -459,8 +497,11 @@ export default function KertasTab({ theme }: Props) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1 }}>
             <Filter size={11} color={t.textMuted} />
             <select style={selS} value={filterPeriode} onChange={e => setFilterPeriode(e.target.value)}>
+              <option value="">Data Terbaru</option>
               <option value="all">Semua Periode</option>
-              {periodeList.map(p => <option key={p} value={p}>{p}</option>)}
+              {summary.periode_options.map(opt => (
+                <option key={opt.periode_akhir} value={opt.periode_akhir}>{opt.label}</option>
+              ))}
             </select>
             <select style={selS} value={filterJenis} onChange={e => setFilterJenis(e.target.value)}>
               <option value="all">Semua Jenis</option>
@@ -533,7 +574,7 @@ export default function KertasTab({ theme }: Props) {
                     onMouseEnter={e => (e.currentTarget.style.background = t.rowHover)}
                     onMouseLeave={e => (e.currentTarget.style.background = isAlt ? t.tableAlt : 'transparent')}
                   >
-                    <td className="sticky-col-merk" style={{ padding: '8px 10px', color: t.textSub, fontFamily: FONT_MONO, fontSize: 11, '--bg-color': stickyBg } as React.CSSProperties}>
+                    <td className="sticky-col-merk" style={{ padding: '8px 10px', color: t.text, fontFamily: FONT_MONO, fontSize: 11, '--bg-color': stickyBg } as React.CSSProperties}>
                       {row.merk}
                     </td>
                     <td style={{ padding: '8px 10px' }}>
@@ -541,21 +582,21 @@ export default function KertasTab({ theme }: Props) {
                         {row.jenis_kertas}
                       </span>
                     </td>
-                    <td style={{ padding: '8px 10px', textAlign: 'right', color: t.textSub, fontFamily: FONT_MONO, fontSize: 11 }}>{row.gramasi} gr</td>
-                    <td style={{ padding: '8px 10px', textAlign: 'right', color: t.textMuted, fontFamily: FONT_MONO, fontSize: 10 }}>{row.lebar} × {row.panjang}</td>
-                    <td style={{ padding: '8px 10px', color: t.textMuted, fontFamily: FONT_MONO, fontSize: 10 }}>{row.unit}</td>
-                    <td style={{ padding: '8px 10px', textAlign: 'right', color: t.textMuted, fontFamily: FONT_MONO, fontSize: 11 }}>{row.saldo_awal.toLocaleString('id-ID')}</td>
+                    <td style={{ padding: '8px 10px', textAlign: 'right', color: t.text, fontFamily: FONT_MONO, fontSize: 11 }}>{row.gramasi} gr</td>
+                    <td style={{ padding: '10px 0px', textAlign: 'right', color: t.text, fontFamily: FONT_MONO, fontSize: 10 }}>{row.lebar} × {row.panjang}</td>
+                    <td style={{ padding: '8px 10px', color: t.text, fontFamily: FONT_MONO, fontSize: 10 }}>{row.unit}</td>
+                    <td style={{ padding: '8px 10px', textAlign: 'right', color: t.text, fontFamily: FONT_MONO, fontSize: 11 }}>{row.saldo_awal.toLocaleString('id-ID')}</td>
                     <td style={{ padding: '8px 10px', textAlign: 'right', fontFamily: FONT_MONO, fontSize: 11, color: row.masuk > 0 ? '#10b981' : t.textMuted }}>
                       {row.masuk > 0 ? `+${row.masuk.toLocaleString('id-ID')}` : '—'}
                     </td>
-                    <td style={{ padding: '8px 10px', textAlign: 'right', fontFamily: FONT_MONO, fontSize: 11, color: row.keluar > 0 ? t.negText : t.textMuted }}>
+                    <td style={{ padding: '8px 10px', textAlign: 'right', fontFamily: FONT_MONO, fontSize: 11, color: row.keluar > 0 ? '#f43f5e' : t.text }}>
                       {Math.abs(row.keluar) > 0 ? `(${row.keluar.toLocaleString('id-ID')})` : '—'}
                     </td>
                     <td style={{ padding: '8px 10px', textAlign: 'right' }}>
                       <span style={{ fontSize: 12, fontWeight: 800, fontFamily: FONT_MONO, color: isLow ? t.negText : t.card2text }}>
                         {row.saldo_akhir.toLocaleString('id-ID')}
                       </span>
-                      {isLow && <span style={{ marginLeft: 4, fontSize: 9, color: t.negText }}>⚠</span>}
+                      {isLow && <span style={{ marginLeft: 4, fontSize: 9, color: t.negText }}></span>}
                     </td>
                     <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', justifyContent: 'center', gap: 4 }}>

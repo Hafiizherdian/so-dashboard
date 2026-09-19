@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Upload, FileSpreadsheet, X, CheckCircle, AlertCircle,
-  Calendar, ChevronLeft, ChevronRight, Trash2, Eye
+  Trash2, Eye
 } from 'lucide-react';
 import { Theme, tk, FONT_MONO, Tokens } from '@/lib/theme';
 import { apiFetch, apiJson } from '@/lib/apiFetch';
@@ -25,10 +25,6 @@ const FORMAT_COLS = [
   'Produk', 'Jenis Kertas', 'Gramasi', 'Merk',
   'L (lebar)', 'P (panjang)', 'Unit',
   'Saldo Awal', 'Masuk', 'Keluar', 'Keterangan',
-];
-const NAMA_BULAN = [
-  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ];
 
 function FormatGuide({ t }: { t: Tokens }) {
@@ -64,6 +60,16 @@ function FormatGuide({ t }: { t: Tokens }) {
               {col}
             </span>
           ))}
+        </div>
+      </div>
+      <div style={{ padding: '12px 14px', borderRadius: 10, border: `1px solid ${t.borderInput}`, background: t.inputBg }}>
+        <div style={{ fontWeight: 700, marginBottom: 6, color: '#818cf8' }}>
+          Periode diambil otomatis dari file
+        </div>
+        <div style={{ fontSize: 10.5, color: t.textSub }}>
+          Tidak perlu pilih bulan lagi — sistem membaca baris tanggal di atas
+          tabel (mis. <em>"1 SEP 2026 S/D. 15 SEP 2026"</em>) langsung dari
+          file Excel-nya.
         </div>
       </div>
     </div>
@@ -251,23 +257,16 @@ function PreviewModal({ file, onClose, t }: { file: HistoryRow; onClose: () => v
 export default function UploadKertasTab({ theme }: Props) {
   const t = tk[theme];
   const [file, setFile] = useState<File | null>(null);
-  const [periode, setPeriode] = useState(new Date().toISOString().slice(0, 7));
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  
+
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [delTarget, setDelTarget] = useState<HistoryRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [previewFile, setPreviewFile] = useState<HistoryRow | null>(null);
-  const [showCalendar, setShowCalendar] = useState(false);
-  const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const calendarRef = useRef<HTMLDivElement>(null);
-
-  const [activeYear, activeMonthStr] = periode.split('-');
-  const activeMonth = parseInt(activeMonthStr, 10) - 1;
 
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
@@ -288,16 +287,6 @@ export default function UploadKertasTab({ theme }: Props) {
 
   useEffect(() => { fetchHistory(); }, [fetchHistory]);
 
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (calendarRef.current && !calendarRef.current.contains(e.target as Node)) {
-        setShowCalendar(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
   const handleFile = (f: File) => {
     if (!ACCEPTED_EXTS.test(f.name)) {
       setMsg({ type: 'err', text: 'File harus berformat .xls atau .xlsx' });
@@ -306,23 +295,20 @@ export default function UploadKertasTab({ theme }: Props) {
     setFile(f); setMsg(null);
   };
 
-  const handleSelectMonth = (monthIndex: number) => {
-    const monthStr = String(monthIndex + 1).padStart(2, '0');
-    setPeriode(`${currentYear}-${monthStr}`);
-    setShowCalendar(false);
-  };
-
   const handleUpload = async () => {
     if (!file) return;
     setUploading(true); setMsg(null);
     const fd = new FormData();
     fd.append('file', file);
-    fd.append('periode', periode);
+    // Periode tidak dikirim lagi — backend membaca langsung dari isi file.
 
     try {
       const r = await apiJson('/api/kertas/upload', { method: 'POST', body: fd });
       if (r.success) {
-        setMsg({ type: 'ok', text: `Berhasil import ${(r.count ?? 0).toLocaleString('id-ID')} records untuk periode ${periode}` });
+        setMsg({
+          type: 'ok',
+          text: `Berhasil import ${(r.count ?? 0).toLocaleString('id-ID')} records${r.periode ? ` untuk periode ${r.periode}` : ''}`,
+        });
         setFile(null);
         if (inputRef.current) inputRef.current.value = '';
         await fetchHistory();
@@ -352,7 +338,7 @@ export default function UploadKertasTab({ theme }: Props) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: '100%' }}>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      
+
       {previewFile && <PreviewModal file={previewFile} onClose={() => setPreviewFile(null)} t={t} />}
 
       <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: 16, alignItems: 'stretch', width: '100%' }}>
@@ -364,7 +350,7 @@ export default function UploadKertasTab({ theme }: Props) {
             </div>
             <div>
               <div style={{ fontSize: 12, fontWeight: 700, color: t.text }}>Upload File Stok Kertas</div>
-              <div style={{ fontSize: 9, color: t.textMuted, fontFamily: FONT_MONO }}>Data akan ditambahkan ke tabel Stok Level</div>
+              <div style={{ fontSize: 9, color: t.textMuted, fontFamily: FONT_MONO }}>Periode otomatis dari tanggal di dalam file</div>
             </div>
           </div>
           <div style={{ padding: 16 }}>
@@ -375,45 +361,6 @@ export default function UploadKertasTab({ theme }: Props) {
                 <button onClick={() => setMsg(null)} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 0 }}><X size={11} /></button>
               </div>
             )}
-
-            {/* Periode Selector */}
-            <div style={{ position: 'relative', marginBottom: 14 }} ref={calendarRef}>
-              <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: t.textMuted, marginBottom: 5, fontFamily: FONT_MONO, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                Periode *
-              </label>
-              <button type="button" onClick={() => setShowCalendar(!showCalendar)}
-                style={{ background: t.inputBg, border: `1px solid ${t.borderInput}`, borderRadius: 8, display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', textAlign: 'left', width: '100%', padding: '8px 12px', outline: 'none' }}>
-                <Calendar size={14} color={t.textMuted} />
-                <span style={{ color: t.text, fontSize: 12, fontFamily: FONT_MONO }}>
-                  {NAMA_BULAN[activeMonth]} {activeYear}
-                </span>
-              </button>
-
-              {showCalendar && (
-                <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: 6, zIndex: 50, width: 260, background: t.cardbg, border: `1px solid ${t.border}`, borderRadius: 8, padding: 12 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                    <button type="button" onClick={() => setCurrentYear(y => y - 1)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: t.text, display: 'flex', padding: 4 }}>
-                      <ChevronLeft size={16} />
-                    </button>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: t.text, fontFamily: FONT_MONO }}>{currentYear}</span>
-                    <button type="button" onClick={() => setCurrentYear(y => y + 1)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: t.text, display: 'flex', padding: 4 }}>
-                      <ChevronRight size={16} />
-                    </button>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                    {NAMA_BULAN.map((bulan, idx) => {
-                      const isSelected = currentYear === parseInt(activeYear, 10) && idx === activeMonth;
-                      return (
-                        <button key={bulan} type="button" onClick={() => handleSelectMonth(idx)}
-                          style={{ padding: '8px 4px', borderRadius: 6, fontSize: 11, fontFamily: FONT_MONO, cursor: 'pointer', textAlign: 'center', border: `1px solid ${isSelected ? '#6366f1' : 'transparent'}`, background: isSelected ? 'rgba(99,102,241,0.15)' : t.inputBg, color: isSelected ? '#818cf8' : t.textSub, transition: 'all 0.1s' }}>
-                          {bulan.substring(0, 3)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
 
             <div
               onDragOver={e => { e.preventDefault(); setDragging(true) }}
@@ -446,7 +393,7 @@ export default function UploadKertasTab({ theme }: Props) {
               )}
             </div>
             <input ref={inputRef} type="file" accept=".xlsx,.xls" style={{ display: 'none' }} onChange={e => { if (e.target.files?.[0]) handleFile(e.target.files[0]); }} />
-            
+
             <button onClick={handleUpload} disabled={!file || uploading} style={{ width: '100%', height: 37, padding: '0 20px', borderRadius: 8, fontSize: 12, fontWeight: 700, border: 'none', background: file && !uploading ? '#6366f1' : t.inputBg, color: file && !uploading ? '#fff' : t.textMuted, cursor: file && !uploading ? 'pointer' : 'not-allowed', fontFamily: FONT_MONO, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
               {uploading ? (
                 <>
@@ -491,7 +438,7 @@ export default function UploadKertasTab({ theme }: Props) {
               {history.map((row, i) => (
                 <tr key={row.id} style={{ background: i % 2 === 1 ? t.tableAlt : 'transparent' }}>
                   <td style={{ padding: '9px 12px', color: t.text, fontFamily: FONT_MONO, fontSize: 11, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.filename}</td>
-                  <td style={{ padding: '9px 12px', color: t.textSub, fontFamily: FONT_MONO, fontSize: 11 }}>{row.periode}</td>
+                  <td style={{ padding: '9px 12px', color: t.textSub, fontFamily: FONT_MONO, fontSize: 11, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.periode}>{row.periode}</td>
                   <td style={{ padding: '9px 12px', color: t.textSub, fontFamily: FONT_MONO, fontSize: 11 }}>{row.record_count?.toLocaleString('id-ID') ?? '0'}</td>
                   <td style={{ padding: '9px 12px', color: t.textMuted, fontFamily: FONT_MONO, fontSize: 10 }}>{row.uploaded_by}</td>
                   <td style={{ padding: '9px 12px' }}>
