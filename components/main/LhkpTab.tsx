@@ -479,7 +479,7 @@ export default function LhkpTab({ theme }: Props) {
                     </td>
                     <td style={{ ...tdS, color: t.textMuted, fontSize: 10 }}>{row.no_job_order}</td>
                     {!isTablet && <td style={{ ...tdS, color: t.textMuted, fontSize: 10 }}>{row.no_lhkp}</td>}
-                    <td style={{ ...tdS, color: t.text, maxWidth: isTablet ? 160 : 240, overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.output_produk}</td>
+                    <td style={{ ...tdS, color: t.text, overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.output_produk}</td>
                     <td style={{ ...tdS, textAlign: 'right', color: t.textMuted }}>{row.qty_plan > 0 ? row.qty_plan.toLocaleString('id-ID') : '—'}</td>
                     <td style={{ ...tdS, textAlign: 'right', fontWeight: 700, color: row.qty_baik > 0 ? '#10b981' : t.textMuted }}>{row.qty_baik > 0 ? row.qty_baik.toLocaleString('id-ID') : '—'}</td>
                     <td style={{ ...tdS, textAlign: 'right', fontWeight: hasRusak ? 700 : 400, color: hasRusak ? t.negText : t.textMuted }}>{hasRusak ? row.qty_rusak.toLocaleString('id-ID') : '—'}</td>
