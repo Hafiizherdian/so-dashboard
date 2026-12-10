@@ -35,14 +35,13 @@ export const ALL_MENUS: MenuDef[] = [
   { id: 'upload_wip',       label: 'Upload WIP',            shortLabel: 'Up. WIP',    roles: ['root', 'admin'],         group: 'upload' },
   { id: 'po_kertas_upload', label: 'Upload PO Kertas',      shortLabel: 'Up. PO',     roles: ['root', 'admin'],         group: 'upload' },
   { id: 'users',            label: 'Manajemen User',        shortLabel: 'User',       roles: ['root'],                  group: 'upload' },
+  // { id: 'LoginHistory',     label: 'Riwayat Login',         shortLabel: 'Login',      roles: ['root'],                  group: 'upload' },
 ];
 
-// ══════════════════════════════════════════════════════════
 // Kolom Stock Level — pembatasan granular per kolom tabel,
 // disimpan di ARRAY yang sama dengan allowed_menus (di DB / user.allowed_menus),
 // dibedakan pakai prefix "col:" supaya tidak perlu ALTER TABLE terpisah.
 // Contoh isi allowed_menus: ['overview', 'StockLevel', 'col:produk', 'col:stok_aktual']
-// ══════════════════════════════════════════════════════════
 
 export interface StockColumnDef {
   id: string;    // dipakai sebagai `col:${id}` saat disimpan di allowed_menus

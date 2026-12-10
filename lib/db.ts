@@ -429,6 +429,19 @@ await query(`
   )
 `);
 
+await query(`
+  CREATE TABLE IF NOT EXISTS login_history (
+    id          BIGSERIAL PRIMARY KEY,
+    user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    username    VARCHAR(100) NOT NULL,
+    event       VARCHAR(20)  NOT NULL CHECK (event IN ('login','failed','logout')),
+    reason      VARCHAR(100),
+    ip_address  VARCHAR(100),
+    user_agent  TEXT,
+    created_at  TIMESTAMPTZ DEFAULT NOW()
+  )
+`);
+
     // MIGRASI utk tabel stock_level_rows yang SUDAH ADA sebelum
     // perubahan ini. CREATE TABLE IF NOT EXISTS di atas TIDAK akan
     // jalan lagi kalau tabelnya sudah pernah dibuat sebelumnya —
@@ -504,6 +517,10 @@ await query(`
     await query(`CREATE INDEX IF NOT EXISTS idx_so_nomor_so ON so_outstanding(nomor_so)`);
     await query(`CREATE INDEX IF NOT EXISTS idx_so_pelanggan ON so_outstanding(pelanggan)`);
     await query(`CREATE INDEX IF NOT EXISTS idx_so_file_id ON so_outstanding(file_id)`);
+
+    // history login
+    await query(`CREATE INDEX IF NOT EXISTS idx_lh_created ON login_history(created_at DESC)`);
+    await query(`CREATE INDEX IF NOT EXISTS idx_lh_user    ON login_history(user_id)`);
 
     // Seed default admin
     const bcrypt = await import('bcryptjs');

@@ -1,10 +1,11 @@
 'use client';
 import { apiFetch, apiJson } from '@/lib/apiFetch';
 import React, { useState, useEffect, useCallback } from 'react';
-import { Users, Plus, Pencil, Trash2, X, Check, Eye, EyeOff, ShieldAlert, ShieldCheck, Shield, AlertTriangle } from 'lucide-react';
+import { Users, Plus, Pencil, Trash2, X, Check, Eye, EyeOff, ShieldAlert, ShieldCheck, Shield, AlertTriangle, History } from 'lucide-react';
 import { Theme, tk, FONT_MONO, FONT_SANS } from '@/lib/theme';
 import { useAuth } from '@/lib/AuthContext';
 import { ALL_MENUS, STOCK_LEVEL_COLUMNS, stockColId, isStockColId, stripStockColPrefix } from '@/lib/menu'; // BARU: STOCK_LEVEL_COLUMNS + helpers
+import LoginHistoryModal from '@/components/main/LoginHistory';
 
 type Role = 'root' | 'admin' | 'user';
 interface User { id: number; username: string; role: Role; areas: string[]; allowed_menus: string[] | null; created_at: string; }
@@ -30,6 +31,7 @@ export default function UserManagement({ theme }: Props) {
   const [showPw, setShowPw] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [historyUser, setHistoryUser] = useState<User | null>(null);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const showToast = (type: 'ok' | 'err', text: string) => {
@@ -129,7 +131,7 @@ export default function UserManagement({ theme }: Props) {
       )}
 
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <div style={{ width: 28, height: 28, borderRadius: 8, background: 'rgba(99,102,241,0.12)', border: '1px solid rgba(99,102,241,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Users size={14} color="#818cf8" />
@@ -139,9 +141,11 @@ export default function UserManagement({ theme }: Props) {
             <div style={{ fontSize: 10, color: t.textMuted, fontFamily: FONT_MONO }}>{users.length} akun terdaftar</div>
           </div>
         </div>
-        <button onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 14px', borderRadius: 8, fontSize: 12, fontWeight: 700, background: '#6366f1', border: `1px solid ${t.infoBorder}`, color: '#fff', cursor: 'pointer', fontFamily: FONT_MONO, boxShadow: '0 2px 8px rgba(99,102,241,0.3)' }}>
-          <Plus size={13} /> Tambah User
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button onClick={openCreate} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 14px', borderRadius: 8, fontSize: 12, fontWeight: 700, background: '#6366f1', border: `1px solid ${t.infoBorder}`, color: '#fff', cursor: 'pointer', fontFamily: FONT_MONO, boxShadow: '0 2px 8px rgba(99,102,241,0.3)' }}>
+            <Plus size={13} /> Tambah User
+          </button>
+        </div>
       </div>
 
       {/* Table */}
@@ -165,7 +169,7 @@ export default function UserManagement({ theme }: Props) {
               ) : users.map((u, i) => {
                 const rc = ROLE_CFG[u.role];
                 const RIcon = rc.Icon;
-                const isSelf = u.id === me?.id;
+                const isSelf = u.id === me?.userId;
                 return (
                   <tr key={u.id} style={{ background: i % 2 === 1 ? t.tableAlt : 'transparent' }}
                     onMouseEnter={e => (e.currentTarget.style.background = t.rowHover)}
@@ -177,7 +181,7 @@ export default function UserManagement({ theme }: Props) {
                         </div>
                         <div>
                           <div style={{ fontSize: 12, fontWeight: 600, color: t.text, fontFamily: FONT_MONO }}>{u.username}</div>
-                          {isSelf && <div style={{ fontSize: 9, color: '#818cf8', fontFamily: FONT_MONO }}>(kamu)</div>}
+                          {isSelf && <div style={{ fontSize: 9, color: '#818cf8', fontFamily: FONT_MONO }}>(jangan diliat ga penting)</div>}
                         </div>
                       </div>
                     </td>
@@ -189,7 +193,12 @@ export default function UserManagement({ theme }: Props) {
                     </td>
                     <td style={{ padding: '10px 12px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', justifyContent: 'center', gap: 5 }}>
-                        <button onClick={() => openEdit(u)} style={{ width: 28, height: 28, borderRadius: 7, background: t.infoBg, border: `1px solid ${t.infoBorder}`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                        {isRoot && (
+                          <button onClick={() => setHistoryUser(u)} title="Riwayat login" style={{ width: 28, height: 28, borderRadius: 7, background: t.inputBg, border: `1px solid ${t.borderInput}`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                            <History size={11} color={t.textSub} />
+                          </button>
+                        )}
+                        <button onClick={() => openEdit(u)} title="Edit" style={{ width: 28, height: 28, borderRadius: 7, background: t.infoBg, border: `1px solid ${t.infoBorder}`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
                           <Pencil size={11} color={t.infoText} />
                         </button>
                         {isRoot && !isSelf && (
@@ -399,6 +408,16 @@ export default function UserManagement({ theme }: Props) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Riwayat Login per user (root only) */}
+      {historyUser && isRoot && (
+        <LoginHistoryModal
+          theme={theme}
+          userId={historyUser.id}
+          username={historyUser.username}
+          onClose={() => setHistoryUser(null)}
+        />
       )}
     </div>
   );

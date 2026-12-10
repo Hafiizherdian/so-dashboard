@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { query, initDb } from '@/lib/db';
 import { signToken } from '@/lib/auth';
+import { logLogin } from '@/lib/loginHistory';
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,14 +26,15 @@ export async function POST(req: NextRequest) {
 
     const user = rows[0];
     if (!user) {
+      await logLogin(req, { username, event: 'failed', reason: 'user_not_found' });
       return NextResponse.json({ success: false, error: 'Username tidak ditemukan' }, { status: 401 });
     }
 
     const ok = await bcrypt.compare(password, user.password_hash);
     if (!ok) {
+      await logLogin(req, { userId: user.id, username: user.username, event: 'failed', reason: 'wrong_password' });
       return NextResponse.json({ success: false, error: 'Password salah' }, { status: 401 });
     }
-
 
     const token = await signToken({
       userId: user.id,
@@ -41,6 +43,8 @@ export async function POST(req: NextRequest) {
       areas: user.areas || [],
       allowedMenus: user.allowed_menus || null,
     });
+
+    await logLogin(req, { userId: user.id, username: user.username, event: 'login' });
 
     const response = NextResponse.json({
       success: true,

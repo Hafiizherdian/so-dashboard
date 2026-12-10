@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import {
   TrendingUp, ShoppingCart, Receipt, AlertCircle, Upload, Layers,
   Sun, Moon, LogOut, ChevronLeft, NotepadTextDashed, Users, Settings, Package,
-  ClipboardList, Boxes, Filter, ChevronUp, ChevronDown, Combine, Plus, Notebook, Scroll, ScrollText 
+  ClipboardList, Boxes, Filter, ChevronUp, ChevronDown, Combine, Plus, Notebook, Scroll, ScrollText
 } from 'lucide-react';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { ALL_MENUS, MenuDef } from '@/lib/menu';
@@ -626,7 +626,7 @@ function DashboardInner() {
       case 'master_produk':      return userRole!=='user'?<MasterProdukTab theme={theme}/>:null
       case 'upload_wip':         return userRole!=='user'?<UploadWipTab theme={theme}/>:null;
       case 'po_kertas_upload':   return userRole!=='user'?<UploadPoKertasTab theme={theme}/>:null;
-      
+
       default:                   return <OverviewTab data={data} theme={theme} availH={availH}/>;
     }
   };
