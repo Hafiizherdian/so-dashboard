@@ -11,12 +11,17 @@ import { parseProdukWorkbookBuffer } from '@/lib/parseProduk';
 import { insertProdukWorkbook } from '@/lib/insertProduk';
 import { parseMsmrWorkbookBuffer, MsmrSheetReport } from '@/lib/parseMsmr';
 import { insertMsmrWorkbook } from '@/lib/insertMsmr';
+import { importPoKertas, PoKertasImportError } from '@/lib/insertPoKertas';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 const TOLERANCE = 1;
 const REKAP_SHEET_PATTERN = /^REKAP$/i;
+
+// Normalisasi teks header: "Tanggal PO" -> "TANGGALPO"
+const normCell = (v: unknown) =>
+  typeof v === 'string' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
 
 // Helper MSMR
 function reconciliationWarnings(reports: MsmrSheetReport[]): string[] {
@@ -63,18 +68,30 @@ export async function POST(req: NextRequest) {
 
     // ============================================================
     // 2. DETEKSI JENIS FILE SUPER CEPAT
-    // Membaca sheetNames dan baris 1 (Header) tanpa me-load seluruh data
+    // Hanya membaca 30 baris pertama tiap sheet (tanpa me-load seluruh data).
+    // 30 baris dipakai karena header PO kertas tidak selalu di baris 1.
     // ============================================================
-    const wbFast = xlsx.read(buf, { type: 'buffer', sheetRows: 1 });
+    const wbFast = xlsx.read(buf, { type: 'buffer', sheetRows: 30 });
     const sheetNames = wbFast.SheetNames.map(s => s.trim().toUpperCase());
     const firstSheetName = wbFast.SheetNames[0];
     const headers = (xlsx.utils.sheet_to_json(wbFast.Sheets[firstSheetName], { header: 1 })[0] || []) as string[];
     const headerStr = headers.join(' ').toLowerCase();
     const fileNameStr = file.name.toLowerCase();
 
-    let detectedType: 'msmr' | 'produk' | 'lainnya' = 'lainnya';
+    // PO kertas: ada baris header yang memuat "Tanggal PO" DAN "Supplier" di salah satu sheet
+    const isPoKertas = wbFast.SheetNames.some((sn) => {
+      const aoa = xlsx.utils.sheet_to_json<unknown[]>(wbFast.Sheets[sn], { header: 1 });
+      return aoa.some((row) => {
+        const cells = (row ?? []).map(normCell);
+        return cells.includes('TANGGALPO') && cells.includes('SUPPLIER');
+      });
+    });
 
-    if (sheetNames.some(name => ['REKAP', 'CGC', 'KTP', 'KTAP', 'PM'].includes(name))) {
+    let detectedType: 'po_kertas' | 'msmr' | 'produk' | 'lainnya' = 'lainnya';
+
+    if (isPoKertas) {
+      detectedType = 'po_kertas';
+    } else if (sheetNames.some(name => ['REKAP', 'CGC', 'KTP', 'KTAP', 'PM'].includes(name))) {
       detectedType = 'msmr';
     } else if (
       headerStr.includes('kode_brand') || 
@@ -92,8 +109,22 @@ export async function POST(req: NextRequest) {
     // 3. ROUTING & EKSEKUSI BERDASARKAN JENIS FILE
     // ============================================================
 
+    // --- CABANG PO KERTAS ---
+    // importPoKertas membuka koneksi + transaksinya sendiri (variabel `client` di sini tidak dipakai).
+    if (detectedType === 'po_kertas') {
+      try {
+        const data = await importPoKertas(buf, file.name);
+        return NextResponse.json({ success: true, type: 'po_kertas', data });
+      } catch (err) {
+        if (err instanceof PoKertasImportError) {
+          return NextResponse.json({ success: false, error: err.message }, { status: 400 });
+        }
+        throw err; // ditangani catch utama (500)
+      }
+    }
+
     // --- CABANG A: MSMR ---
-    if (detectedType === 'msmr') {
+    else if (detectedType === 'msmr') {
       let reports = parseMsmrWorkbookBuffer(buf);
       const skippedSheets = reports.filter(r => REKAP_SHEET_PATTERN.test(r.sheetName.trim())).map(r => r.sheetName);
       reports = reports.filter(r => !REKAP_SHEET_PATTERN.test(r.sheetName.trim()));

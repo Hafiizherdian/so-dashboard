@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { List, Trash2 } from 'lucide-react';
+import { List, Trash2, Edit } from 'lucide-react'; 
 import { Theme, tk, FONT_MONO, Tokens } from '@/lib/theme';
 import { apiJson } from '@/lib/apiFetch';
 
@@ -47,11 +47,12 @@ export default function MasterProdukTab({ theme }: Props) {
     setDelTarget(null);
   };
 
-  const handleSaveEdit = async (id: string) => {
-    const payload = { ...editForm, id };
+  const handleSaveEdit = async () => {
+    if (!editingId) return;
+    const payload = { ...editForm, id: editingId };
     const r = await apiJson('/api/produk', { method: 'PUT', body: JSON.stringify(payload) });
     if (r.success) {
-      setProducts(prev => prev.map(p => p.id === id ? { ...p, ...editForm } as ProductRow : p));
+      setProducts(prev => prev.map(p => p.id === editingId ? { ...p, ...editForm } as ProductRow : p));
       setMsg({ type: 'ok', text: 'Tersimpan' });
       setEditingId(null);
     } else { setMsg({ type: 'err', text: r.error || 'Gagal simpan' }); }
@@ -67,9 +68,9 @@ export default function MasterProdukTab({ theme }: Props) {
 
   // Konfigurasi Lebar & Posisi Kiri untuk 3 kolom pertama
   const STICKY = {
-    brand:     { left: 0,   width: 180 }, // mulai dari 0
-    kodeBrand: { left: 180, width: 120 }, // 0 + 180
-    pabrik:    { left: 300, width: 60 }, // 180 + 120
+    brand:     { left: 0,   width: 180 }, 
+    kodeBrand: { left: 180, width: 120 }, 
+    pabrik:    { left: 300, width: 60 }, 
   };
 
   const getStickyTh = (key: keyof typeof STICKY, isLast = false): React.CSSProperties => ({
@@ -78,7 +79,7 @@ export default function MasterProdukTab({ theme }: Props) {
     left: STICKY[key].left,
     minWidth: STICKY[key].width,
     maxWidth: STICKY[key].width,
-    zIndex: 2, // Header sticky butuh z-index lebih tinggi
+    zIndex: 2, 
     background: t.tableHead,
     borderRight: isLast ? `2px solid ${t.borderInput}` : `1px solid ${t.border}`,
   });
@@ -94,11 +95,23 @@ export default function MasterProdukTab({ theme }: Props) {
     '--sticky-bg': bg,
   } as React.CSSProperties);
 
+  // Helper untuk input standar di Modal Edit
+  const inputStyle: React.CSSProperties = {
+    width: '100%', padding: '8px 10px', fontSize: 12, fontFamily: FONT_MONO, 
+    borderRadius: 6, border: `1px solid ${t.borderInput}`, 
+    background: t.inputBg, color: t.text, outline: 'none'
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {msg && (
+        <div style={{ padding: 12, borderRadius: 8, background: msg.type === 'ok' ? '#dcfce7' : '#fee2e2', color: msg.type === 'ok' ? '#166534' : '#991b1b', fontSize: 12, fontWeight: 600 }}>
+          {msg.text}
+        </div>
+      )}
+
       <div style={{ background: t.cardbg, border: `1px solid ${t.border}`, borderRadius: 10, overflow: 'hidden' }}>
         
-        {/* Header Control */}
         <div style={{ padding: '12px 16px', borderBottom: `1px solid ${t.border}`, display: 'flex', alignItems: 'center', gap: 8 }}>
           <div style={{ width: 24, height: 24, borderRadius: 7, background: t.inputBg, border: `1px solid ${t.borderInput}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <List size={12} color={t.text} />
@@ -107,18 +120,15 @@ export default function MasterProdukTab({ theme }: Props) {
           <input type="text" placeholder="Cari..." value={search} onChange={e => setSearch(e.target.value)} style={{ marginLeft: 'auto', padding: '4px 8px', fontSize: 11, fontFamily: FONT_MONO, borderRadius: 6, border: `1px solid ${t.borderInput}`, background: t.inputBg, color: t.text, outline: 'none' }} />
         </div>
 
-        {/* Tabel */}
         <div style={{ overflowX: 'auto', minHeight: 300 }}>
           {loading ? <div style={{ padding: 30, textAlign: 'center', fontSize: 11, fontFamily: FONT_MONO, color: t.text }}>Memuat...</div> : (
             <table style={{ minWidth: 1000, width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  {/* Gunakan getStickyTh pada 3 kolom pertama */}
                   <th style={{ ...thS, ...getStickyTh('brand'), color: t.text }}>Brand</th>
                   <th style={{ ...thS, ...getStickyTh('kodeBrand'), color: t.text }}>Kode Brand</th>
                   <th style={{ ...thS, ...getStickyTh('pabrik', true), color: t.text }}>Pabrik</th>
                   
-                  {/* Sisa kolom normal */}
                   <th style={{ ...thS, color: t.text}}>Jenis</th>
                   <th style={{ ...thS, color: t.text}}>Up</th>
                   <th style={{ ...thS, color: t.text}}>Batang per bks</th>
@@ -135,17 +145,14 @@ export default function MasterProdukTab({ theme }: Props) {
               </thead>
               <tbody>
                 {filtered.map((r, i) => {
-                  // Gunakan warna solid, bukan transparent, agar sticky tidak tembus pandang
                   const rowBg = i % 2 === 1 ? t.tableAlt : t.cardbg;
 
                   return (
                     <tr key={r.id} style={{ background: rowBg }}>
-                      {/* Gunakan getStickyTd pada 3 kolom pertama */}
                       <td style={{ ...tdStr, ...getStickyTd('brand', rowBg) }}>{r.nama_brand || '-'}</td>
                       <td style={{ ...tdStr, ...getStickyTd('kodeBrand', rowBg) }}>{r.kode_brand || '-'}</td>
                       <td style={{ ...tdStr, ...getStickyTd('pabrik', rowBg, true) }}>{r.kode_pabrik || r.kode_pabrik}</td>
                       
-                      {/* Sisa kolom normal */}
                       <td style={tdStr}>{r.jenis || '-'}</td>
                       <td style={tdStr}>{r.up || '-'}</td>
                       <td style={tdStr}>{r.batang_per_bks || '-'}</td>
@@ -158,9 +165,21 @@ export default function MasterProdukTab({ theme }: Props) {
                       <td style={tdStr}>{r.p || '-'} cm</td>
                       <td style={tdStr}>{r.kg_per_rim || '-'} Kg</td>
                       <td style={{ ...tdStr, textAlign: 'center' }}>
-                        <button onClick={() => setDelTarget(r)} style={{ width: 22, height: 22, borderRadius: 5, background: t.negBg, border: `1px solid ${t.negBorder}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
-                          <Trash2 size={10} color={t.negText} />
-                        </button>
+                        <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
+                          <button 
+                            onClick={() => { setEditingId(r.id); setEditForm(r); }} 
+                            style={{ width: 22, height: 22, borderRadius: 5, background: t.inputBg, border: `1px solid ${t.borderInput}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                          >
+                            <Edit size={10} color={t.text} />
+                          </button>
+                          
+                          <button 
+                            onClick={() => setDelTarget(r)} 
+                            style={{ width: 22, height: 22, borderRadius: 5, background: t.negBg, border: `1px solid ${t.negBorder}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                          >
+                            <Trash2 size={10} color={t.negText} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -170,7 +189,6 @@ export default function MasterProdukTab({ theme }: Props) {
           )}
         </div>
 
-        {/* Modal Delete (Tetap sama) */}
         {delTarget && (
           <div onClick={() => setDelTarget(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
             <div onClick={e => e.stopPropagation()} style={{ background: t.cardbg, border: `1px solid ${t.border}`, borderRadius: 14, padding: 24, maxWidth: 400, width: '100%' }}>
@@ -179,6 +197,68 @@ export default function MasterProdukTab({ theme }: Props) {
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button onClick={() => setDelTarget(null)} style={{ padding: '8px 16px', borderRadius: 8, fontSize: 12, background: t.inputBg, border: `1px solid ${t.borderInput}`, color: t.text, cursor: 'pointer' }}>Batal</button>
                 <button onClick={handleDeleteProduct} style={{ padding: '8px 16px', borderRadius: 8, fontSize: 12, background: '#dc2626', border: 'none', color: '#fff', cursor: 'pointer' }}>Hapus</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {editingId && (
+          <div onClick={() => setEditingId(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: t.cardbg, border: `1px solid ${t.border}`, borderRadius: 14, padding: 24, maxWidth: 600, width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: t.text, marginBottom: 20 }}>Edit Produk</div>
+              
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 20 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 10, color: t.textSub, marginBottom: 4 }}>Brand</label>
+                  <input style={inputStyle} value={editForm.nama_brand || ''} onChange={e => setEditForm({ ...editForm, nama_brand: e.target.value })} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 10, color: t.textSub, marginBottom: 4 }}>Kode Brand</label>
+                  <input style={inputStyle} value={editForm.kode_brand || ''} onChange={e => setEditForm({ ...editForm, kode_brand: e.target.value })} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 10, color: t.textSub, marginBottom: 4 }}>Kode Pabrik</label>
+                  <input style={inputStyle} value={editForm.kode_pabrik || ''} onChange={e => setEditForm({ ...editForm, kode_pabrik: e.target.value })} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 10, color: t.textSub, marginBottom: 4 }}>Jenis</label>
+                  <input style={inputStyle} value={editForm.jenis || ''} onChange={e => setEditForm({ ...editForm, jenis: e.target.value })} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 10, color: t.textSub, marginBottom: 4 }}>UP</label>
+                  <input type="number" style={inputStyle} value={editForm.up || ''} onChange={e => setEditForm({ ...editForm, up: Number(e.target.value) })} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 10, color: t.textSub, marginBottom: 4 }}>Kertas</label>
+                  <input style={inputStyle} value={editForm.kertas || ''} onChange={e => setEditForm({ ...editForm, kertas: e.target.value })} />
+                </div>
+                
+                {/* Tambahan Field untuk Satuan & Kemasan */}
+                <div style={{ gridColumn: '1 / -1', marginTop: '10px' }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: t.text, paddingBottom: 4, borderBottom: `1px solid ${t.border}` }}>Detail</div>
+                </div>
+                
+                <div>
+                  <label style={{ display: 'block', fontSize: 10, color: t.textSub, marginBottom: 4 }}>Batang per Bks</label>
+                  <input type="number" style={inputStyle} value={editForm.batang_per_bks || ''} onChange={e => setEditForm({ ...editForm, batang_per_bks: Number(e.target.value) })} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 10, color: t.textSub, marginBottom: 4 }}>Bungkus per Slop</label>
+                  <input type="number" style={inputStyle} value={editForm.bks_per_slop || ''} onChange={e => setEditForm({ ...editForm, bks_per_slop: Number(e.target.value) })} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 10, color: t.textSub, marginBottom: 4 }}>Slop per Bal</label>
+                  <input type="number" style={inputStyle} value={editForm.slop_per_bal || ''} onChange={e => setEditForm({ ...editForm, slop_per_bal: Number(e.target.value) })} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 10, color: t.textSub, marginBottom: 4 }}>Bal per Dos</label>
+                  <input type="number" style={inputStyle} value={editForm.bal_per_dos || ''} onChange={e => setEditForm({ ...editForm, bal_per_dos: Number(e.target.value) })} />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
+                <button onClick={() => setEditingId(null)} style={{ padding: '8px 16px', borderRadius: 8, fontSize: 12, background: t.inputBg, border: `1px solid ${t.borderInput}`, color: t.text, cursor: 'pointer' }}>Batal</button>
+                <button onClick={handleSaveEdit} style={{ padding: '8px 16px', borderRadius: 8, fontSize: 12, background: t.text, border: 'none', color: t.cardbg, cursor: 'pointer', fontWeight: 600 }}>Simpan Perubahan</button>
               </div>
             </div>
           </div>

@@ -4,26 +4,26 @@ export const tk = {
   dark: {
     pagebg: '#07090e',
     sidebarbg: '#0b0d13',
-    headerbg: 'rgba(11,13,19,0.96)',
+    headerbg: '#0b0d13',
     filterbg: '#0b0d13',
     cardbg: '#0e1118',
-    bottombarbg: 'rgba(11,13,19,0.97)',
-    border: 'rgba(255,255,255,0.055)',
-    borderCard: 'rgba(255,255,255,0.075)',
-    borderInput: 'rgba(255,255,255,0.09)',
-    text: 'rgba(255,255,255,0.92)',
-    textSub: 'rgba(255,255,255,0.52)',
-    textMuted: 'rgba(255,255,255,0.28)',
-    textFaint: 'rgba(255,255,255,0.13)',
-    textNav: 'rgba(255,255,255,0.36)',
-    navActiveBg: 'rgba(28,151,6,0.11)',
+    bottombarbg: '#0b0d13',
+    border: '#191b22',
+    borderCard: '#1e212a',
+    borderInput: '#22252e',
+    text: '#ececef',
+    textSub: '#86878b',
+    textMuted: '#4c4d52',
+    textFaint: '#28292e',
+    textNav: '#5f6166',
+    navActiveBg: '#0c1f10',
     navActiveText: '#4ade80',
     navActiveDot: '#1c9706',
-    inputBg: 'rgba(255,255,255,0.035)',
-    toggleBg: 'rgba(255,255,255,0.055)',
-    toggleBorder: 'rgba(255,255,255,0.09)',
+    inputBg: '#14161d',
+    toggleBg: '#191b22',
+    toggleBorder: '#22252e',
     optionBg: '#0b0d13',
-    scrollbar: 'rgba(255,255,255,0.08)',
+    scrollbar: '#1d1f26',
     // KPI cards
     card1bg: '#0d1028', card1border: '#1e2460', card1text: '#818cf8', card1accent: '#6366f1',
     card2bg: '#0a1a14', card2border: '#1a4030', card2text: '#6ee7b7', card2accent: '#10b981',
@@ -31,44 +31,44 @@ export const tk = {
     card4bg: '#1a080d', card4border: '#3d1220', card4text: '#fca5a5', card4accent: '#ef4444',
     card5bg: '#062a2e', card5border: '#0e4a52', card5text: '#67e8f9', card5accent: '#06b6d4',
     // Status
-    posBg: 'rgba(16,185,129,0.1)',   posText: '#6ee7b7', posBorder: 'rgba(16,185,129,0.25)',
-    negBg: 'rgba(239,68,68,0.08)',   negText: '#fca5a5', negBorder: 'rgba(239,68,68,0.18)',
-    warnBg: 'rgba(245,158,11,0.1)',  warnText: '#fcd34d', warnBorder: 'rgba(245,158,11,0.28)',
-    infoBg: 'rgba(99,102,241,0.12)', infoText: '#a5b4fc', infoBorder: 'rgba(99,102,241,0.3)',
-    red: { bg: 'rgba(239,68,68,0.08)', text: '#fca5a5', border: 'rgba(239,68,68,0.18)' },
+    posBg: '#0d261e',   posText: '#6ee7b7', posBorder: '#10b981',
+    negBg: '#221015',   negText: '#fca5a5', negBorder: '#ef4444',
+    warnBg: '#231c0e',  warnText: '#fcd34d', warnBorder: '#f59e0b',
+    infoBg: '#151933',  infoText: '#a5b4fc', infoBorder: '#6366f1',
+    red: { bg: '#221015', text: '#fca5a5', border: '#ef4444' },
     // Chart
-    gridStroke: 'rgba(255,255,255,0.04)',
+    gridStroke: '#171920',
     tooltipBg: '#13161f',
-    tooltipBorder: 'rgba(255,255,255,0.09)',
+    tooltipBorder: '#252831',
     tableHead: '#111318',
     tableAlt: '#0f1d1a',
-    rowHover: 'rgba(28,151,6,0.08)',
-    shadowCard: '0 4px 20px rgba(0,0,0,0.4)',
+    rowHover: '#0c1a10',
+    shadowCard: '0 4px 20px #000000',
     contentBg: '#07090e',
   },
   light: {
     pagebg: '#eef1f7',
     sidebarbg: '#ffffff',
-    headerbg: 'rgba(255,255,255,0.96)',
+    headerbg: '#ffffff',
     filterbg: '#ffffff',
     cardbg: '#ffffff',
-    bottombarbg: 'rgba(255,255,255,0.97)',
-    border: 'rgba(0,0,0,0.065)',
-    borderCard: 'rgba(0,0,0,0.08)',
-    borderInput: 'rgba(0,0,0,0.1)',
+    bottombarbg: '#ffffff',
+    border: '#efefef',
+    borderCard: '#ebebeb',
+    borderInput: '#e6e6e6',
     text: '#0f172a',
     textSub: '#475569',
     textMuted: '#94a3b8',
     textFaint: '#cbd5e1',
     textNav: '#64748b',
-    navActiveBg: 'rgba(28,151,6,0.07)',
+    navActiveBg: '#eff8ee',
     navActiveText: '#15803d',
     navActiveDot: '#1c9706',
-    inputBg: 'rgba(0,0,0,0.03)',
+    inputBg: '#f7f7f7',
     toggleBg: '#f1f5f9',
-    toggleBorder: 'rgba(0,0,0,0.09)',
+    toggleBorder: '#e8e8e8',
     optionBg: '#ffffff',
-    scrollbar: 'rgba(0,0,0,0.12)',
+    scrollbar: '#e0e0e0',
     // KPI cards
     card1bg: '#eff0ff', card1border: '#c7d2fe', card1text: '#4f46e5', card1accent: '#6366f1',
     card2bg: '#f0fdf4', card2border: '#bbf7d0', card2text: '#15803d', card2accent: '#10b981',
@@ -79,16 +79,16 @@ export const tk = {
     posBg: '#f0fdf4', posText: '#16a34a', posBorder: '#bbf7d0',
     negBg: '#fef2f2', negText: '#b91c1c', negBorder: '#fecaca',
     warnBg: '#fffbeb', warnText: '#d97706', warnBorder: '#fde68a',
-    infoBg: 'rgba(99,102,241,0.08)', infoText: '#4f46e5', infoBorder: 'rgba(99,102,241,0.2)',
+    infoBg: '#d9dcf8', infoText: '#4f46e5', infoBorder: '#e0e2fc',
     red: { bg: '#fef2f2', text: '#b91c1c', border: '#fecaca' },
     // Chart
-    gridStroke: 'rgba(0,0,0,0.045)',
+    gridStroke: '#f4f4f4',
     tooltipBg: '#ffffff',
-    tooltipBorder: 'rgba(0,0,0,0.1)',
+    tooltipBorder: '#e6e6e6',
     tableHead: '#f8fafc',
     tableAlt: '#f1f5f9',
-    rowHover: 'rgba(28,151,6,0.05)',
-    shadowCard: '0 2px 10px rgba(0,0,0,0.07)',
+    rowHover: '#f4faf3',
+    shadowCard: '0 2px 10px #ebebeb',
     contentBg: '#eef1f7',
   },
 } as const;
@@ -121,7 +121,7 @@ export const FONT_SANS = '"IBM Plex Sans", sans-serif';
 type ThemeKey = keyof typeof tk; // Hasilnya: 'dark' | 'light'
 type T = typeof tk[ThemeKey];    // Mengambil struktur object dari tk // alias pendek
 
-// ── Table ──────────────────────────────────────────────────────
+// Table
 /** Style untuk <th> di semua tabel dashboard */
 export function thStyle(t: T): React.CSSProperties {
   return {
@@ -150,7 +150,7 @@ export function tdStyle(t: T): React.CSSProperties {
   };
 }
 
-// ── Form inputs ────────────────────────────────────────────────
+// Form inputs
 /** Style untuk <input> dan <textarea> */
 export function inputStyle(t: T, extra?: React.CSSProperties): React.CSSProperties {
   return {
@@ -191,7 +191,7 @@ export function selectStyle(t: T, theme: 'dark' | 'light', extra?: React.CSSProp
   };
 }
 
-// ── Labels ─────────────────────────────────────────────────────
+// Labels
 /** Style untuk label di atas input */
 export function labelStyle(t: T): React.CSSProperties {
   return {
@@ -206,7 +206,7 @@ export function labelStyle(t: T): React.CSSProperties {
   };
 }
 
-// ── Badges / pills ─────────────────────────────────────────────
+// Badges / pills
 /** Badge status: positif, negatif, info, warning */
 export type BadgeVariant = 'pos' | 'neg' | 'info' | 'warn';
 
@@ -227,7 +227,7 @@ export function badgeStyle(t: T, variant: BadgeVariant): React.CSSProperties {
   };
 }
 
-// ── Alert / message bar ────────────────────────────────────────
+// Alert / message bar
 /** Alert bar untuk success / error message di form/upload */
 export function alertStyle(t: T, variant: 'ok' | 'err'): React.CSSProperties {
   return {
@@ -244,7 +244,7 @@ export function alertStyle(t: T, variant: 'ok' | 'err'): React.CSSProperties {
   };
 }
 
-// ── Buttons ────────────────────────────────────────────────────
+// Buttons
 /** Tombol primary (indigo) */
 export function btnPrimaryStyle(disabled: boolean): React.CSSProperties {
   return {
@@ -295,7 +295,7 @@ export function btnGhostStyle(t: T): React.CSSProperties {
   };
 }
 
-// ── Card header ────────────────────────────────────────────────
+// Card header
 /** Card container utama */
 export function cardStyle(t: T): React.CSSProperties {
   return {
@@ -318,7 +318,7 @@ export function cardHeaderStyle(t: T): React.CSSProperties {
   };
 }
 
-// ── Icon box (kotak kecil untuk icon di header) ────────────────
+// Icon box (kotak kecil untuk icon di header)
 export function iconBoxStyle(color: string): React.CSSProperties {
   return {
     width: 24,

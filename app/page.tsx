@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import {
   TrendingUp, ShoppingCart, Receipt, AlertCircle, Upload, Layers,
   Sun, Moon, LogOut, ChevronLeft, NotepadTextDashed, Users, Settings, Package,
-  ClipboardList, Boxes, Filter, ChevronUp, ChevronDown, Combine, Plus,
+  ClipboardList, Boxes, Filter, ChevronUp, ChevronDown, Combine, Plus, Notebook, Scroll, ScrollText 
 } from 'lucide-react';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { ALL_MENUS, MenuDef } from '@/lib/menu';
@@ -30,28 +30,34 @@ import UploadStockLevelTab from '@/components/upload/UploadStockLevelTab';
 import MasterProdukTab from '@/components/main/MasterProdukTab';
 import UploadWipTab from '@/components/upload/UploadWipTab';
 import WipTab from '@/components/main/WipTab';
+import MsmrTab from '@/components/main/MsmrTab';
+import UploadPoKertasTab from '@/components/upload/UploadPoKertasTab';
+import OutstandingPoKertasTab from '@/components/main/OutstandingPoKertasTab';
 
 
 // Icon di-map terpisah dari data menu (ALL_MENUS ada di lib/menu.ts, dipakai juga oleh UserManagement)
 const MENU_ICONS: Record<string, any> = {
-  overview:      NotepadTextDashed,
-  penjualan:     Receipt,
-  so:            ShoppingCart,
-  outstanding:   AlertCircle,
-  kertas:        Layers,
-  Plan:          ClipboardList,
-  lhkp:          ClipboardList,
-  StockLevel: Boxes,
-  WIP: Combine,
-  upload:        Upload,
-  kertas_upload: Package,
-  Plan_upload:   Package,
-  lhkp_upload:   Package,
-  users:         Users,
-  produk_upload: Package,
-  upload_stock: Package,
-  master_produk: Package,
-  upload_wip: Package,
+  overview:         NotepadTextDashed,
+  penjualan:        Receipt,
+  so:               ShoppingCart,
+  outstanding:      AlertCircle,
+  kertas:           Layers,
+  Plan:             ClipboardList,
+  lhkp:             ClipboardList,
+  StockLevel:       Boxes,
+  WIP:              Combine,
+  upload:           Upload,
+  kertas_upload:    Package,
+  Plan_upload:      Package,
+  lhkp_upload:      Package,
+  users:            Users,
+  produk_upload:    Package,
+  upload_stock:     Package,
+  master_produk:    Package,
+  upload_wip:       Package,
+  msmr:             Notebook,
+  po_kertas_upload: Scroll,
+  outs_po_kertas:   ScrollText,
 };
 
 const ALL_TABS = ALL_MENUS.map(m => ({ ...m, Icon: MENU_ICONS[m.id] || TrendingUp }));
@@ -603,11 +609,13 @@ function DashboardInner() {
       case 'penjualan':          return <PenjualanTab data={data} theme={theme}/>;
       case 'so':                 return <SalesOrderTab data={data} theme={theme} tahun={appliedFilters.tahun}/>;
       case 'outstanding':        return <OutstandingTab data={data} theme={theme} tahun={appliedFilters.tahun} />;
+      case 'outs_po_kertas':     return <OutstandingPoKertasTab theme={theme}/>;
       case 'lhkp':               return <LhkpTab theme={theme}/>;
       case 'kertas':             return <KertasTab theme={theme}/>;
       case 'Plan':               return <PlanTab theme={theme}/>;
       case 'WIP':                return <WipTab theme={theme}/>;
       case 'StockLevel':         return <StockLevelPabrikTab theme={theme}/>;
+      case 'msmr':               return <MsmrTab theme={theme}/>;
       case 'lhkp_upload':        return userRole!=='user'?<UploadLhkpTab theme={theme}/>:null;
       case 'upload':             return userRole!=='user'?<UploadTabComp theme={theme}/>:null;
       case 'kertas_upload':      return userRole!=='user'?<UploadKertasTab theme={theme}/>:null;
@@ -617,6 +625,7 @@ function DashboardInner() {
       case 'upload_stock':       return userRole!=='user'?<UploadStockLevelTab theme={theme}/>:null;
       case 'master_produk':      return userRole!=='user'?<MasterProdukTab theme={theme}/>:null
       case 'upload_wip':         return userRole!=='user'?<UploadWipTab theme={theme}/>:null;
+      case 'po_kertas_upload':   return userRole!=='user'?<UploadPoKertasTab theme={theme}/>:null;
       
       default:                   return <OverviewTab data={data} theme={theme} availH={availH}/>;
     }
