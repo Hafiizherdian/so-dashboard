@@ -61,6 +61,7 @@ export async function GET(req: NextRequest) {
           SELECT
             to_char(p.tanggal_po, 'YYYY-MM-DD')               AS tanggal_po,
             to_char(p.estimasi_tanggal_terima, 'YYYY-MM-DD')  AS estimasi_tanggal_terima,
+            p.supplier,
             p.produk,
             p.no_po,
             p.ukuran,
@@ -71,7 +72,7 @@ export async function GET(req: NextRequest) {
             COALESCE(SUM(p.sisa_ton), 0)::float8 AS sisa_ton,
             COALESCE(SUM(p.value), 0)::float8     AS value
           ${BASE}${full.where}
-          GROUP BY p.tanggal_po, p.estimasi_tanggal_terima, p.produk, p.no_po, p.ukuran, p.nama_job
+          GROUP BY p.tanggal_po, p.estimasi_tanggal_terima, p.supplier, p.produk, p.no_po, p.ukuran, p.nama_job
           ORDER BY p.estimasi_tanggal_terima NULLS LAST, p.tanggal_po, p.no_po
         `,
         full.params,

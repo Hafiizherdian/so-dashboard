@@ -14,6 +14,7 @@ interface Props { theme: Theme; }
 export interface PoRow {
   tanggal_po: string;                       // 'YYYY-MM-DD'
   estimasi_tanggal_terima: string | null;   // 'YYYY-MM-DD'
+  supplier: string | null; 
   produk: string | null;
   no_po: string;
   ukuran: string | null;
@@ -30,7 +31,7 @@ interface Options { suppliers: string[]; jenis_kertas: string[]; ukuran: string[
 interface FilterState { supplier: string; jenis_kertas: string; ukuran: string; bulan: string; }
 
 type SortKey =
-  | 'tanggal_po' | 'estimasi_tanggal_terima' | 'produk' | 'no_po' | 'ukuran' | 'nama_job'
+  | 'tanggal_po' | 'estimasi_tanggal_terima' | 'supplier' | 'produk' | 'no_po' | 'ukuran' | 'nama_job'
   | 'sisa_pcs' | 'sisa_lbr' | 'sisa_rim' | 'sisa_ton' | 'value';
 type SortDir = 'asc' | 'desc';
 
@@ -44,6 +45,7 @@ const BULAN_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Se
 const COLUMNS: { key: SortKey; label: string; right?: boolean }[] = [
   { key: 'tanggal_po',              label: 'Tanggal PO' },
   { key: 'estimasi_tanggal_terima', label: 'Est Tanggal Terima' },
+  { key: 'supplier',                label: 'Supplier' },
   { key: 'produk',                  label: 'Produk' },
   { key: 'no_po',                   label: 'PO' },
   { key: 'ukuran',                  label: 'Ukuran' },
@@ -159,7 +161,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
     const q = search.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter(r =>
-      [r.produk, r.no_po, r.ukuran, r.nama_job].some(v => (v ?? '').toLowerCase().includes(q)),
+      [r.supplier,r.produk, r.no_po, r.ukuran, r.nama_job].some(v => (v ?? '').toLowerCase().includes(q)),
     );
   }, [rows, search]);
 
@@ -495,7 +497,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
           <tr>
             <td style={{ ...tfS, ...getStickyTf('tanggal_po'), background: t.infoBg }}>TOTAL</td>
             <td style={{ ...tfS, ...getStickyTf('estimasi_tanggal_terima'), fontSize: 10, background: t.infoBg }}>{fmtNum(totalRows)} baris</td>
-            <td colSpan={4} style={{ ...tfS, background: t.infoBg }} />
+            <td colSpan={5} style={{ ...tfS, background: t.infoBg }} />
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.sisa_pcs)}</td>
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.sisa_lbr)}</td>
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.sisa_rim, 2)}</td>
@@ -522,6 +524,9 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
               <span style={{ fontSize: 11, fontWeight: overdue ? 700 : 400, color: overdue ? '#ef4444' : t.textMuted, fontFamily: FONT_MONO, flexShrink: 0 }}>
                 {fmtDate(row.estimasi_tanggal_terima)}
               </span>
+            </div>
+            <div style={{ fontSize: 10, color: t.textSub, fontFamily: FONT_MONO, marginBottom: 2 }}>
+              {row.supplier ?? '—'}
             </div>
             <div style={{ fontSize: 11, fontWeight: 700, color: t.text, fontFamily: FONT_MONO, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 2 }}>
               {row.produk ?? '—'} {row.ukuran ? `· ${row.ukuran}` : ''}
@@ -599,6 +604,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
         {/* Detail lengkap, sama seperti kolom tabel desktop */}
         {detailRow('Tanggal PO', fmtDate(selectedRow.tanggal_po))}
         {detailRow('Estimasi Tanggal Terima', fmtDate(selectedRow.estimasi_tanggal_terima), isOverdue(selectedRow) ? '#ef4444' : undefined)}
+        {detailRow('Supplier', selectedRow.supplier ?? '—')}
         {detailRow('Produk', selectedRow.produk ?? '—')}
         {detailRow('Ukuran', selectedRow.ukuran ?? '—')}
         {detailRow('Nama Job', selectedRow.nama_job ?? '—')}
