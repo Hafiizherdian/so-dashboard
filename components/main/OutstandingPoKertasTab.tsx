@@ -27,16 +27,16 @@ export interface PoRow {
 }
 
 interface MonthRow { bulan: number | null; po_count: number; sisa_ton: number; value: number; }
-interface Options { suppliers: string[]; jenis_kertas: string[]; ukuran: string[]; }
-interface FilterState { supplier: string; jenis_kertas: string; ukuran: string; bulan: string; }
+interface Options { no_po: string[]; suppliers: string[]; jenis_kertas: string[]; ukuran: string[]; }
+interface FilterState { no_po: string; supplier: string; jenis_kertas: string; ukuran: string; bulan: string; }
 
 type SortKey =
   | 'tanggal_po' | 'estimasi_tanggal_terima' | 'supplier' | 'produk' | 'no_po' | 'ukuran' | 'nama_job'
   | 'sisa_pcs' | 'sisa_lbr' | 'sisa_rim' | 'sisa_ton' | 'value';
 type SortDir = 'asc' | 'desc';
 
-const FILTER_INIT: FilterState = { supplier: 'all', jenis_kertas: 'all', ukuran: 'all', bulan: 'all' };
-const EMPTY_OPTS: Options = { suppliers: [], jenis_kertas: [], ukuran: [] };
+const FILTER_INIT: FilterState = { no_po: 'all', supplier: 'all', jenis_kertas: 'all', ukuran: 'all', bulan: 'all' };
+const EMPTY_OPTS: Options = { no_po: [], suppliers: [], jenis_kertas: [], ukuran: []  };
 
 const BULAN_NAMA = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const BULAN_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -197,10 +197,12 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
 
   // KPI
   const totalRows = sorted.length;
+  const totalPo = useMemo(() => new Set(sorted.map(r => r.no_po)).size, [sorted]);
   const overdueCount = sorted.filter(isOverdue).length;
 
   const kpiCards = [
-    { label: 'Baris PO',       value: fmtNum(totalRows),                    sub: 'outstanding',                                    color: t.card2text, bg: t.card2bg, border: t.card2border },
+    { label: 'Baris Item',     value: fmtNum(totalRows),                    sub: 'outstanding',                                    color: t.card2text, bg: t.card2bg, border: t.card2border },
+    { label: 'Total No PO',    value: fmtNum(totalPo),                      sub: 'nomor PO unik',                                  color: t.card1text, bg: t.card1bg, border: t.card1border },
     { label: 'Total Sisa Ton', value: fmtNum(totals.sisa_ton, 2),           sub: `${fmtNum(totals.sisa_rim, 2)} rim`,              color: t.card2text, bg: t.card2bg, border: t.card2border },
     { label: 'Total Value',    value: 'Rp ' + fmtNum(totals.value),         sub: fmtM(totals.value),                               color: t.card3text, bg: t.card3bg, border: t.card3border },
     { label: 'Lewat Estimasi', value: fmtNum(overdueCount),                 sub: 'melewati estimasi tanggal terima',               color: '#ef4444', bg: t.card4bg, border: t.card4border },
@@ -281,6 +283,12 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
     </div>
   );
 
+  const NoPoFilter = (
+    <select value={filters.no_po} onChange={e => setF('no_po')(e.target.value)} style={selectS}>
+        <option value="all">Semua No PO</option>
+        {opts.no_po.map(o => <option key={o} value={o}>{o}</option>)}
+    </select>
+    );
   const SupplierFilter = (
     <select value={filters.supplier} onChange={e => setF('supplier')(e.target.value)} style={selectS}>
       <option value="all">Semua Supplier</option>
@@ -328,6 +336,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
       {filterOpen && (
         <div style={{ padding: '12px 14px', borderTop: `1px solid ${t.border}`, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {NoPoFilter}
             {SupplierFilter}
             {JenisKertasFilter}
             {UkuranFilter}
@@ -348,6 +357,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
       <Filter size={11} color={t.textMuted} />
       <span style={{ fontSize: 10, color: t.textMuted, fontFamily: FONT_MONO }}>Filter</span>
       <div style={{ flex: 1 }} />
+      {NoPoFilter}
       {SupplierFilter}
       {JenisKertasFilter}
       {UkuranFilter}
@@ -362,9 +372,16 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
   );
 
   const KpiRow = (
-    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4,1fr)', gap: isMobile ? 8 : 12 }}>
-      {kpiCards.map(card => (
-        <div key={card.label} style={{ borderRadius: 13, padding: isMobile ? '10px 12px' : '12px 14px', background: card.bg, border: `1px solid ${card.border}` }}>
+    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(5,1fr)', gap: isMobile ? 8 : 12 }}>
+    {kpiCards.map((card, i) => (
+      <div
+        key={card.label}
+        style={{
+          borderRadius: 13, padding: isMobile ? '10px 12px' : '12px 14px',
+          background: card.bg, border: `1px solid ${card.border}`,
+          gridColumn: isMobile && i === kpiCards.length - 1 ? '1 / -1' : undefined,
+        }}
+      >
           <div style={{ fontSize: 9, fontFamily: FONT_MONO, textTransform: 'uppercase', letterSpacing: '0.1em', color: card.color, fontWeight: 700, marginBottom: 5 }}>{card.label}</div>
           <div style={{ fontSize: isMobile ? 17 : 20, fontWeight: 800, color: t.text, fontFamily: FONT_MONO, letterSpacing: '-0.04em', lineHeight: 1 }}>{card.value}</div>
           <div style={{ fontSize: 9, color: t.text, fontFamily: FONT_MONO, marginTop: 4 }}>{card.sub}</div>

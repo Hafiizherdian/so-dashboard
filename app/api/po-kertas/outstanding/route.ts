@@ -23,6 +23,9 @@ function buildFilters(sp: URLSearchParams, withBulan: boolean) {
     conds.push(sql.replace('?', `$${params.length}`));
   };
 
+  const noPo = sp.get('no_po');
+  if (noPo && noPo !== 'all') add('p.no_po = ?', noPo);
+
   const supplier = sp.get('supplier');
   if (supplier && supplier !== 'all') add('p.supplier = ?', supplier);
 
@@ -54,7 +57,7 @@ export async function GET(req: NextRequest) {
     const full = buildFilters(sp, true);
     const noBulan = buildFilters(sp, false);
 
-    const [rows, monthly, suppliers, jenisKertas, ukuran] = await Promise.all([
+    const [rows, monthly, noPoOpts, suppliers, jenisKertas, ukuran] = await Promise.all([
       // Tabel utama: pivot per (tanggal PO, estimasi, produk, PO, ukuran, nama job)
       query(
         `
@@ -94,6 +97,7 @@ export async function GET(req: NextRequest) {
       ),
 
       // Opsi filter (dari PO yang outstanding saja)
+      query(`SELECT DISTINCT p.no_po AS v ${BASE} AND p.no_po IS NOT NULL ORDER BY 1`),
       query(`SELECT DISTINCT p.supplier AS v ${BASE} AND p.supplier IS NOT NULL ORDER BY 1`),
       query(`SELECT DISTINCT p.jenis_kertas AS v ${BASE} AND p.jenis_kertas IS NOT NULL ORDER BY 1`),
       query(`SELECT DISTINCT p.ukuran AS v ${BASE} AND p.ukuran IS NOT NULL ORDER BY 1`),
@@ -118,6 +122,7 @@ export async function GET(req: NextRequest) {
           suppliers: suppliers.map((r: any) => r.v),
           jenis_kertas: jenisKertas.map((r: any) => r.v),
           ukuran: ukuran.map((r: any) => r.v),
+          no_po: noPoOpts.map((r: any) => r.v),
         },
       },
     });
