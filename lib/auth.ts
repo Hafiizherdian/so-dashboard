@@ -19,7 +19,7 @@ export async function signToken(payload: Omit<JwtPayload, 'iat' | 'exp'>): Promi
   const token = await new SignJWT(payload as any)
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime('7d')
+    .setExpirationTime('3h')
     .sign(secret);
 
   return token;
