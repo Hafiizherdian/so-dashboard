@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
   try {
     const payload = await getTokenFromRequest(req);
     if (!payload) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    if (!hasMenuAccess(payload, 'po_kertas')) {
+    if (!hasMenuAccess(payload, 'outs_po_kertas')) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
     await initDb();
