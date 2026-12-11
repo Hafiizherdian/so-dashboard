@@ -1,7 +1,8 @@
 'use client';
 import React, { useState, useEffect, useMemo } from 'react';
+import * as XLSX from 'xlsx-js-style';
 import {
-  Search, Filter, RefreshCw, X, ChevronUp, ChevronDown, AlertCircle,
+  Search, Filter, RefreshCw, X, ChevronUp, ChevronDown, AlertCircle, Download
 } from 'lucide-react';
 import { Theme, tk, FONT_MONO } from '@/lib/theme';
 import { apiJson } from '@/lib/apiFetch';
@@ -23,6 +24,7 @@ export interface PoRow {
   sisa_lbr: number;
   sisa_rim: number;
   sisa_ton: number;
+  harga_per_kg: number;
   value: number;
 }
 
@@ -32,7 +34,7 @@ interface FilterState { no_po: string; supplier: string; jenis_kertas: string; u
 
 type SortKey =
   | 'tanggal_po' | 'estimasi_tanggal_terima' | 'supplier' | 'produk' | 'no_po' | 'ukuran' | 'nama_job'
-  | 'sisa_pcs' | 'sisa_lbr' | 'sisa_rim' | 'sisa_ton' | 'value';
+  | 'sisa_pcs' | 'sisa_lbr' | 'sisa_rim' | 'sisa_ton' | 'harga_per_kg' | 'value';
 type SortDir = 'asc' | 'desc';
 
 const FILTER_INIT: FilterState = { no_po: 'all', supplier: 'all', jenis_kertas: 'all', ukuran: 'all', bulan: 'all' };
@@ -54,6 +56,7 @@ const COLUMNS: { key: SortKey; label: string; right?: boolean }[] = [
   { key: 'sisa_lbr',                label: 'Sum of Sisa Lbr', right: true },
   { key: 'sisa_rim',                label: 'Sum of Sisa Rim', right: true },
   { key: 'sisa_ton',                label: 'Sum of Sisa Ton', right: true },
+  { key: 'harga_per_kg',            label: 'Harga per Kg',    right: true },
   { key: 'value',                   label: 'Sum of Value',    right: true },
 ];
 
@@ -69,6 +72,9 @@ const DECIMALS: Partial<Record<SortKey, number>> = { sisa_pcs: 0, sisa_lbr: 0, s
 function fmtNum(n: number | null | undefined, decimals = 0): string {
   if (n === null || n === undefined || isNaN(n)) return '—';
   return n.toLocaleString('id-ID', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+function fmtRb(n: number): string {
+    return `${(n / 10_000).toLocaleString('id-ID', { maximumFractionDigits: 1})}`
 }
 function fmtJt(n: number): string {
   return `${(n / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`;
@@ -125,32 +131,49 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
   const [selectedRow, setSelectedRow] = useState<PoRow | null>(null);
 
   // Ambil data setiap filter (server-side) berubah / tombol refresh ditekan
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError('');
+useEffect(() => {
+  let cancelled = false;
+  setLoading(true);
+  setError('');
 
-    const p = new URLSearchParams();
-    (Object.keys(filters) as (keyof FilterState)[]).forEach(k => {
-      if (filters[k] !== 'all') p.set(k, filters[k]);
-    });
+  const p = new URLSearchParams();
+  (Object.keys(filters) as (keyof FilterState)[]).forEach(k => {
+    if (filters[k] !== 'all') p.set(k, filters[k]);
+  });
 
-    apiJson(`/api/po-kertas/outstanding?${p}`)
-      .then(r => {
-        if (cancelled) return;
-        if (r.success) {
-          setRows(r.data.rows ?? []);
-          setMonthly(r.data.monthly ?? []);
-          setOpts(r.data.options ?? EMPTY_OPTS);
-        } else {
-          setError(r.error || 'Gagal memuat data');
-        }
-      })
-      .catch(() => { if (!cancelled) setError('Gagal memuat data'); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+  apiJson(`/api/po-kertas/outstanding?${p}`)
+    .then(r => {
+      if (cancelled) return;
+      if (r.success) {
+        setRows(r.data.rows ?? []);
+        setMonthly(r.data.monthly ?? []);
+        setOpts(r.data.options ?? EMPTY_OPTS);
+      } else {
+        setError(r.error || 'Gagal memuat data');
+      }
+    })
+    .catch(() => { if (!cancelled) setError('Gagal memuat data'); })
+    .finally(() => { if (!cancelled) setLoading(false); });
 
-    return () => { cancelled = true; };
-  }, [filters, reloadKey]);
+  return () => { cancelled = true; };
+}, [filters, reloadKey]);
+
+// Reset filter yang nilainya sudah tidak tersedia setelah filter lain berubah
+useEffect(() => {
+  if (loading) return;
+  const invalid: Partial<FilterState> = {};
+  const check = (key: keyof FilterState, list: string[]) => {
+    if (filters[key] !== 'all' && !list.includes(filters[key])) invalid[key] = 'all';
+  };
+  check('no_po', opts.no_po);
+  check('supplier', opts.suppliers);
+  check('jenis_kertas', opts.jenis_kertas);
+  check('ukuran', opts.ukuran);
+  check('bulan', monthly.filter(m => m.bulan !== null).map(m => String(m.bulan)));
+
+  if (Object.keys(invalid).length) setFilters(f => ({ ...f, ...invalid }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [opts, monthly, loading]);
 
   const setF = (key: keyof FilterState) => (v: string) => setFilters(f => ({ ...f, [key]: v }));
   const activeCount = (Object.keys(filters) as (keyof FilterState)[]).filter(k => filters[k] !== 'all').length;
@@ -192,6 +215,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
     return {
       sisa_pcs: sum('sisa_pcs'), sisa_lbr: sum('sisa_lbr'), sisa_rim: sum('sisa_rim'),
       sisa_ton: sum('sisa_ton'), value: sum('value'),
+      harga_per_kg: sum('harga_per_kg')
     };
   }, [sorted]);
 
@@ -201,12 +225,128 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
   const overdueCount = sorted.filter(isOverdue).length;
 
   const kpiCards = [
-    { label: 'Baris Item',     value: fmtNum(totalRows),                    sub: 'outstanding',                                    color: t.card2text, bg: t.card2bg, border: t.card2border },
-    { label: 'Total No PO',    value: fmtNum(totalPo),                      sub: 'nomor PO unik',                                  color: t.card1text, bg: t.card1bg, border: t.card1border },
+    { label: 'Row PO',         value: fmtNum(totalRows),                    sub: 'row',                                            color: t.card2text, bg: t.card2bg, border: t.card2border },
+    { label: 'Total No PO',    value: fmtNum(totalPo),                      sub: 'Nomor PO',                                       color: t.card1text, bg: t.card1bg, border: t.card1border },
     { label: 'Total Sisa Ton', value: fmtNum(totals.sisa_ton, 2),           sub: `${fmtNum(totals.sisa_rim, 2)} rim`,              color: t.card2text, bg: t.card2bg, border: t.card2border },
     { label: 'Total Value',    value: 'Rp ' + fmtNum(totals.value),         sub: fmtM(totals.value),                               color: t.card3text, bg: t.card3bg, border: t.card3border },
-    { label: 'Lewat Estimasi', value: fmtNum(overdueCount),                 sub: 'melewati estimasi tanggal terima',               color: '#ef4444', bg: t.card4bg, border: t.card4border },
+    { label: 'Lewat Estimasi', value: fmtNum(overdueCount) + ' PO',         sub: 'melewati estimasi tanggal terima',               color: '#ef4444', bg: t.card4bg, border: t.card4border },
   ];
+
+  // Bersihkan teks filter agar aman jadi nama file
+  const slug = (s: string) =>
+    s.trim()
+        .replace(/[\\/:*?"<>|]+/g, '-')
+        .replace(/\s+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 30);
+
+  const buildExportFileName = () => {
+    const parts = ['Outstanding_PO_Kertas'];
+
+    if (filters.no_po !== 'all')        parts.push(`PO-${slug(filters.no_po)}`);
+    if (filters.supplier !== 'all')     parts.push(slug(filters.supplier));
+    if (filters.jenis_kertas !== 'all') parts.push(slug(filters.jenis_kertas));
+    if (filters.ukuran !== 'all')       parts.push(slug(filters.ukuran));
+    if (filters.bulan !== 'all')        parts.push(BULAN_NAMA[Number(filters.bulan) - 1]);
+    if (search.trim())                  parts.push(`Cari-${slug(search)}`);
+
+    parts.push(todayIso());
+    return `${parts.join('_')}.xlsx`;
+  };
+
+  const handleExport = () => {
+    if (sorted.length === 0) return;
+
+    const hex = (c: string) => c.replace('#', '').toUpperCase();
+    const border = (color: string) => ({
+        top:    { style: 'thin', color: { rgb: color } },
+        bottom: { style: 'thin', color: { rgb: color } },
+        left:   { style: 'thin', color: { rgb: color } },
+        right:  { style: 'thin', color: { rgb: color } },
+    });
+
+    const cBorder = hex(t.border);
+    const cText   = hex(t.text);
+    const cHead   = hex(t.infoBg);          // warna header & footer di aplikasi
+    const numFmt  = (key: SortKey) => ((DECIMALS[key] ?? 0) > 0 ? '#,##0.00' : '#,##0');
+
+    const headStyle = {
+        font: { bold: true, color: { rgb: cText } },
+        fill: { patternType: 'solid', fgColor: { rgb: cHead } },
+        alignment: { vertical: 'center', horizontal: 'left' },
+        border: border(cBorder),
+    };
+
+    const header = COLUMNS.map(c => ({
+        t: 's',
+        v: c.label.toUpperCase(),
+        s: { ...headStyle, alignment: { vertical: 'center', horizontal: c.right ? 'right' : 'left' } },
+    }));
+
+    const body = sorted.map((row, i) => {
+        const bg = hex(i % 2 === 1 ? t.tableAlt : t.cardbg);
+        const overdue = isOverdue(row);
+
+        return COLUMNS.map(c => {
+        const isNum = ['sisa_pcs', 'sisa_lbr', 'sisa_rim', 'sisa_ton', 'value'].includes(c.key);
+        const red = c.key === 'estimasi_tanggal_terima' && overdue;
+        const bold = red || c.key === 'sisa_ton' || c.key === 'value';
+
+        const s = {
+            font: { bold, color: { rgb: red ? 'EF4444' : cText } },
+            fill: { patternType: 'solid', fgColor: { rgb: bg } },
+            alignment: { vertical: 'top', horizontal: c.right ? 'right' : 'left', wrapText: c.key === 'nama_job' },
+            border: border(cBorder),
+        };
+
+        if (isNum) return { t: 'n', v: Number(row[c.key as keyof PoRow]) || 0, z: numFmt(c.key), s };
+        if (c.key === 'tanggal_po' || c.key === 'estimasi_tanggal_terima') {
+            return { t: 's', v: fmtDate(row[c.key]), s };   // teks bahasa Indonesia, sama dengan di aplikasi
+        }
+        return { t: 's', v: (row[c.key] as string | null) ?? '—', s };
+        });
+    });
+
+    // Footer TOTAL: sama seperti tfoot di aplikasi
+    const footStyle = {
+        ...headStyle,
+        border: {
+        ...border(cBorder),
+        top: { style: 'medium', color: { rgb: hex(t.borderInput) } },
+        },
+    };
+    const footer = COLUMNS.map(c => {
+        switch (c.key) {
+        case 'tanggal_po':
+            return { t: 's', v: 'TOTAL', s: footStyle };
+        case 'estimasi_tanggal_terima':
+            return { t: 's', v: `${fmtNum(totalRows)} baris`, s: footStyle };
+        case 'sisa_pcs': case 'sisa_lbr': case 'sisa_rim': case 'sisa_ton': case 'value':
+            return {
+            t: 'n', v: totals[c.key], z: numFmt(c.key),
+            s: { ...footStyle, alignment: { vertical: 'center', horizontal: 'right' } },
+            };
+        default:
+            return { t: 's', v: '', s: footStyle };
+        }
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet([header, ...body, footer]);
+
+    ws['!cols'] = COLUMNS.map(c => ({
+        wch: c.key === 'nama_job' ? 40 : c.key === 'supplier' || c.key === 'produk' ? 28 : c.right ? 16 : 18,
+    }));
+    ws['!rows'] = [{ hpt: 22 }];
+    ws['!autofilter'] = {
+        ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: body.length, c: COLUMNS.length - 1 } }),
+    };
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Outstanding PO Kertas');
+
+    XLSX.writeFile(wb, buildExportFileName());
+    };
 
   // styles
   const thS: React.CSSProperties = {
@@ -307,18 +447,39 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
       {opts.ukuran.map(o => <option key={o} value={o}>{o}</option>)}
     </select>
   );
-  const BulanFilter = (
+  const availableMonths = new Set(monthly.filter(m => m.bulan !== null).map(m => m.bulan as number));
+
+    const BulanFilter = (
     <select value={filters.bulan} onChange={e => setF('bulan')(e.target.value)} style={selectS}>
-      <option value="all">Semua Bulan</option>
-      {BULAN_NAMA.map((l, i) => <option key={l} value={String(i + 1)}>{l}</option>)}
+        <option value="all">Semua Bulan</option>
+        {BULAN_NAMA.map((l, i) => availableMonths.has(i + 1) && (
+        <option key={l} value={String(i + 1)}>{l}</option>
+        ))}
     </select>
-  );
+    );
 
   const ResetBtn = (activeCount > 0 || search) ? (
     <button onClick={resetFilters} style={{ height: 28, padding: '0 10px', borderRadius: 6, fontSize: 11, fontFamily: FONT_MONO, background: 'transparent', border: `1px solid ${t.borderInput}`, color: t.textMuted, cursor: 'pointer', flexShrink: 0 }}>
       Reset
     </button>
   ) : null;
+
+  const ExportBtn = (
+    <button
+        onClick={handleExport}
+        disabled={loading || sorted.length === 0}
+        title="Export ke Excel"
+        style={{
+        height: 28, padding: '0 10px', borderRadius: 6, fontSize: 11, fontWeight: 700,
+        fontFamily: FONT_MONO, display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0,
+        background: 'transparent', border: `1px solid ${t.borderInput}`, color: t.text,
+        cursor: loading || sorted.length === 0 ? 'not-allowed' : 'pointer',
+        opacity: loading || sorted.length === 0 ? 0.5 : 1,
+        }}
+    >
+        <Download size={12} /> Export
+    </button>
+    );
 
   const Toolbar = isMobile || isTablet ? (
     <div style={{ background: t.cardbg, border: `1px solid ${t.borderCard}`, borderRadius: 12, overflow: 'hidden' }}>
@@ -328,6 +489,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
           Filter{activeCount > 0 ? ` (${activeCount})` : ''}
         </span>
         {filterOpen ? <ChevronUp size={13} color={t.text} /> : <ChevronDown size={13} color={t.text} />}
+        <span onClick={e => e.stopPropagation()}>{ExportBtn}</span>
         <button onClick={e => { e.stopPropagation(); setReloadKey(k => k + 1); }} style={{ height: 26, width: 26, borderRadius: 6, background: t.inputBg, border: `1px solid ${t.borderInput}`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: t.text }}>
           <RefreshCw size={11} />
         </button>
@@ -365,6 +527,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
       {SearchBox}
       <button onClick={() => setSearch(searchInput)} style={{ height: 28, padding: '0 10px', borderRadius: 6, fontSize: 11, fontWeight: 700, background: '#6366f1', border: 'none', color: '#fff', cursor: 'pointer', fontFamily: FONT_MONO }}>Cari</button>
       {ResetBtn}
+      {ExportBtn}
       <button onClick={() => setReloadKey(k => k + 1)} style={{ height: 28, width: 28, borderRadius: 6, background: t.inputBg, border: `1px solid ${t.borderInput}`, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: t.textMuted }}>
         <RefreshCw size={12} />
       </button>
@@ -377,7 +540,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
       <div
         key={card.label}
         style={{
-          borderRadius: 13, padding: isMobile ? '10px 12px' : '12px 14px',
+          borderRadius: 13, padding: isMobile ? '10px 11px' : '12px 14px',
           background: card.bg, border: `1px solid ${card.border}`,
           gridColumn: isMobile && i === kpiCards.length - 1 ? '1 / -1' : undefined,
         }}
@@ -484,7 +647,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
                       content = row.nama_job ?? '—';
                       extra = { whiteSpace: 'normal', minWidth: 220, maxWidth: 320, lineHeight: 1.5 };
                       break;
-                    case 'sisa_pcs': case 'sisa_lbr': case 'sisa_rim': case 'sisa_ton': case 'value':
+                    case 'sisa_pcs': case 'sisa_lbr': case 'sisa_rim': case 'sisa_ton': case 'value': case 'harga_per_kg':
                       content = fmtNum(row[c.key], DECIMALS[c.key] ?? 0);
                       if (c.key === 'sisa_ton' || c.key === 'value') extra = { fontWeight: 700 };
                       break;
@@ -519,6 +682,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.sisa_lbr)}</td>
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.sisa_rim, 2)}</td>
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.sisa_ton, 2)}</td>
+            <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.harga_per_kg, 2)}</td>
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.value)}</td>
           </tr>
         </tfoot>
@@ -538,7 +702,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 8 }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: t.text, fontFamily: FONT_MONO, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.no_po}</span>
-              <span style={{ fontSize: 11, fontWeight: overdue ? 700 : 400, color: overdue ? '#ef4444' : t.textMuted, fontFamily: FONT_MONO, flexShrink: 0 }}>
+              <span style={{ fontSize: 11, fontWeight: overdue ? 700 : 400, color: overdue ? '#ef4444' : t.text, fontFamily: FONT_MONO, flexShrink: 0 }}>
                 {fmtDate(row.estimasi_tanggal_terima)}
               </span>
             </div>
@@ -546,17 +710,17 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
               {row.supplier ?? '—'}
             </div>
             <div style={{ fontSize: 11, fontWeight: 700, color: t.text, fontFamily: FONT_MONO, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 2 }}>
-              {row.produk ?? '—'} {row.ukuran ? `· ${row.ukuran}` : ''}
+              {row.produk ?? '—'} {row.ukuran ? `~ ${row.ukuran}` : ''}
             </div>
             <div style={{ fontSize: 10, color: t.textSub, fontFamily: FONT_MONO, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 6 }}>
               {row.nama_job ?? '—'}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
-              <div style={{ display: 'flex', flex: 1, flexDirection: 'column', gap: 1, padding: '4px 6px', borderRadius: 6, background: t.inputBg }}>
+              <div style={{ display: 'flex', flex: 1, flexDirection: 'column', gap: 1, padding: '4px 6px', borderRadius: 6, background: t.warnBg }}>
                 <span style={{ fontSize: 10, color: t.text, fontFamily: FONT_MONO }}>SISA TON</span>
                 <span style={{ fontSize: 12, fontWeight: 800, color: t.text, fontFamily: FONT_MONO }}>{fmtNum(row.sisa_ton, 2)}</span>
               </div>
-              <div style={{ display: 'flex', flex: 1, flexDirection: 'column', gap: 1, padding: '4px 6px', borderRadius: 6, background: t.inputBg }}>
+              <div style={{ display: 'flex', flex: 1, flexDirection: 'column', gap: 1, padding: '4px 6px', borderRadius: 6, background: t.warnBg }}>
                 <span style={{ fontSize: 10, color: t.text, fontFamily: FONT_MONO }}>VALUE</span>
                 <span style={{ fontSize: 12, fontWeight: 800, color: t.text, fontFamily: FONT_MONO }}>{fmtNum(row.value)}</span>
               </div>
@@ -629,6 +793,7 @@ export default function OutstandingPoKertasTab({ theme }: Props) {
         {detailRow('Sisa Lbr', fmtNum(selectedRow.sisa_lbr))}
         {detailRow('Sisa Rim', fmtNum(selectedRow.sisa_rim, 2))}
         {detailRow('Sisa Ton', fmtNum(selectedRow.sisa_ton, 2))}
+        {detailRow('Harga Per Kg', fmtNum(selectedRow.harga_per_kg))}
         {detailRow('Value', fmtNum(selectedRow.value))}
         <div style={{ height: 40 }} />
       </div>
