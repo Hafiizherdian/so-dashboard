@@ -1,5 +1,5 @@
 'use client';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Layers, Search, TrendingDown,
   TrendingUp, Package, ChevronUp, ChevronDown,
@@ -40,8 +40,15 @@ interface KertasSummary {
   total_saldo: number;
   jenis_list: string[];
   merk_list: string[];
+  ukuran_list: string[];     // "79 x 109" (lebar x panjang)
+  gramasi_list: number[];
   periode_options: PeriodeOption[];
 }
+
+const EMPTY_SUMMARY: KertasSummary = {
+  total_produk: 0, total_masuk: 0, total_keluar: 0, total_saldo: 0,
+  jenis_list: [], merk_list: [], ukuran_list: [], gramasi_list: [], periode_options: [],
+};
 
 type SortKey = 'produk' | 'saldo_akhir' | 'masuk' | 'keluar' | 'gramasi';
 type SortDir = 'asc' | 'desc';
@@ -283,21 +290,27 @@ export default function KertasTab({ theme }: Props) {
   const isMobile = bp === 'mobile';
 
   const [rows, setRows]       = useState<KertasRow[]>([]);
-  const [summary, setSummary] = useState<KertasSummary>({ total_produk: 0, total_masuk: 0, total_keluar: 0, total_saldo: 0, jenis_list: [], merk_list: [], periode_options: [] });
+  const [summary, setSummary] = useState<KertasSummary>(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(true);
 
-  const [search,        setSearch]        = useState('');
-  const [filterJenis,   setFilterJenis]   = useState('all');
-  const [filterMerk,    setFilterMerk]    = useState('all');
+  const [search,         setSearch]         = useState('');
+  const [filterJenis,    setFilterJenis]    = useState('all');
+  const [filterMerk,     setFilterMerk]     = useState('all');
+  const [filterUkuran,   setFilterUkuran]   = useState('all');   // "79 x 109"
+  const [filterGramasi,  setFilterGramasi]  = useState('all');   // "230"
   // '' = data terbaru (default), 'all' = semua periode, atau nilai periode_akhir spesifik
-  const [filterPeriode, setFilterPeriode] = useState('');
-  const [sortKey,       setSortKey]       = useState<SortKey>('produk');
-  const [sortDir,       setSortDir]       = useState<SortDir>('asc');
+  const [filterPeriode,  setFilterPeriode]  = useState('');
+  const [sortKey,        setSortKey]        = useState<SortKey>('produk');
+  const [sortDir,        setSortDir]        = useState<SortDir>('asc');
 
   const [modal,    setModal]    = useState<'create' | 'edit' | 'delete' | null>(null);
   const [selected, setSelected] = useState<KertasRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [toast,    setToast]    = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Hanya respons dari request terakhir yang dipakai (mencegah data lama menimpa
+  // data baru kalau user mengganti filter beruntun).
+  const reqId = useRef(0);
 
   const showToast = (type: 'ok' | 'err', text: string) => {
     setToast({ type, text });
@@ -305,26 +318,51 @@ export default function KertasTab({ theme }: Props) {
   };
 
   const load = async () => {
+    const myReq = ++reqId.current;
     setLoading(true);
     try {
+      // Filter yang sama dikirim ke data & summary supaya opsi dropdown
+      // (cascading) konsisten dengan tabel yang sedang dilihat.
       const p = new URLSearchParams();
       if (filterJenis   !== 'all') p.set('jenis_kertas', filterJenis);
       if (filterMerk    !== 'all') p.set('merk',         filterMerk);
+      if (filterUkuran  !== 'all') p.set('ukuran',       filterUkuran);
+      if (filterGramasi !== 'all') p.set('gramasi',      filterGramasi);
       if (filterPeriode)           p.set('periode_akhir', filterPeriode); // kosong = biarkan backend pilih data terbaru
-
-      const sp = new URLSearchParams();
-      if (filterPeriode) sp.set('periode_akhir', filterPeriode);
 
       const [dataRes, sumRes] = await Promise.all([
         apiJson(`/api/kertas?${p}`),
-        apiJson(`/api/kertas/summary?${sp}`),
+        apiJson(`/api/kertas/summary?${p}`),
       ]);
+      if (myReq !== reqId.current) return;
       if (dataRes.success) setRows(dataRes.data);
-      if (sumRes.success)  setSummary(sumRes.data);
-    } finally { setLoading(false); }
+      if (sumRes.success)  setSummary({ ...EMPTY_SUMMARY, ...sumRes.data });
+    } finally {
+      if (myReq === reqId.current) setLoading(false);
+    }
   };
 
-  useEffect(() => { load(); }, [filterJenis, filterMerk, filterPeriode]);
+  useEffect(() => { load(); }, [filterJenis, filterMerk, filterUkuran, filterGramasi, filterPeriode]);
+
+  // Reset filter yang nilainya sudah tidak tersedia setelah filter lain berubah
+  // (mis. pilih jenis lain -> gramasi 230 tidak ada lagi di jenis itu).
+  useEffect(() => {
+    if (loading) return;
+    if (filterJenis   !== 'all' && !summary.jenis_list.includes(filterJenis))                      setFilterJenis('all');
+    if (filterMerk    !== 'all' && !summary.merk_list.includes(filterMerk))                        setFilterMerk('all');
+    if (filterUkuran  !== 'all' && !summary.ukuran_list.includes(filterUkuran))                    setFilterUkuran('all');
+    if (filterGramasi !== 'all' && !summary.gramasi_list.map(String).includes(filterGramasi))      setFilterGramasi('all');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summary, loading]);
+
+  const activeCount =
+    [filterJenis, filterMerk, filterUkuran, filterGramasi].filter(v => v !== 'all').length + (search ? 1 : 0);
+
+  const resetFilters = () => {
+    setFilterJenis('all'); setFilterMerk('all');
+    setFilterUkuran('all'); setFilterGramasi('all');
+    setSearch('');
+  };
 
   const handleDelete = async () => {
     if (!selected) return;
@@ -446,7 +484,7 @@ export default function KertasTab({ theme }: Props) {
       {/* Mini KPI Ringkasan Pengganti Chart / Tabel */}
       {chartData.length > 0 && (
         <div style={{ background: t.cardbg, border: `1px solid ${t.borderCard}`, borderRadius: 13, padding: '14px' }}>
-          
+
           {/* 1. HEADER (Tetap gunakan flex agar ikon dan teks sejajar) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 12 }}>
             <div style={{ width: 22, height: 22, borderRadius: 6, background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -454,13 +492,12 @@ export default function KertasTab({ theme }: Props) {
             </div>
             <span style={{ fontSize: 11, fontWeight: 700, color: t.text }}>Ringkasan Saldo per Jenis Kertas</span>
           </div>
-          
+
           {/* 2. KONTEN KARTU (Terapkan gridTemplateColumns di sini) */}
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(7, 1fr)', gap: 10 }}>
             {chartData.map((d, i) => (
               <div key={i} style={{ padding: '10px 12px', borderRadius: 10, border: `1px solid ${t.border}`, background: t.inputBg, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {/* <span style={{ width: 8, height: 8, borderRadius: '50%', background: d.color, flexShrink: 0 }}></span> */}
                   <span style={{ fontSize: 9, fontWeight: 600, color: t.text, fontFamily: FONT_MONO, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={d.jenis}>
                     {d.jenis}
                   </span>
@@ -475,7 +512,7 @@ export default function KertasTab({ theme }: Props) {
               </div>
             ))}
           </div>
-          
+
         </div>
       )}
 
@@ -511,6 +548,22 @@ export default function KertasTab({ theme }: Props) {
               <option value="all">Semua Merk</option>
               {summary.merk_list.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
+            <select style={selS} value={filterGramasi} onChange={e => setFilterGramasi(e.target.value)}>
+              <option value="all">Semua Gramasi</option>
+              {summary.gramasi_list.map(g => <option key={g} value={String(g)}>{g} gr</option>)}
+            </select>
+            <select style={selS} value={filterUkuran} onChange={e => setFilterUkuran(e.target.value)}>
+              <option value="all">Semua Ukuran</option>
+              {summary.ukuran_list.map(u => <option key={u} value={u}>{u} cm</option>)}
+            </select>
+            {activeCount > 0 && (
+              <button
+                onClick={resetFilters}
+                style={{ height: 28, padding: '0 10px', borderRadius: 6, fontSize: 11, fontFamily: FONT_MONO, background: 'transparent', border: `1px solid ${t.borderInput}`, color: t.textMuted, cursor: 'pointer', flexShrink: 0 }}
+              >
+                Reset ({activeCount})
+              </button>
+            )}
           </div>
 
           {/* Search */}

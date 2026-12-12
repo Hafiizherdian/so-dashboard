@@ -1,6 +1,8 @@
+// app/api/kertas/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { getTokenFromRequest, hasMenuAccess } from '@/lib/auth';
 import { query, initDb } from '@/lib/db';
+import { buildKertasFilters } from '@/lib/kertasFilters';
 
 const NAMA_BULAN = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -20,6 +22,7 @@ function periodeMonthToRange(periode: string) {
   };
 }
 
+// GET /api/kertas?jenis_kertas=&merk=&ukuran=&gramasi=&periode_akhir=
 export async function GET(req: NextRequest) {
   try {
     const payload = await getTokenFromRequest(req);
@@ -29,51 +32,25 @@ export async function GET(req: NextRequest) {
     }
     await initDb();
 
-    const p = req.nextUrl.searchParams;
-    const conds: string[] = [];
-    const vals: unknown[] = [];
-    let i = 1;
-
-    const jenis = p.get('jenis_kertas');
-    if (jenis && jenis !== 'all') { conds.push(`jenis_kertas = $${i++}`); vals.push(jenis); }
-
-    const merk = p.get('merk');
-    if (merk && merk !== 'all') { conds.push(`merk = $${i++}`); vals.push(merk); }
-
-    // periode_akhir:
-    //  - tidak dikirim / kosong -> default ke data TERBARU (MAX periode_akhir)
-    //  - 'all'                  -> tampilkan semua periode sekaligus
-    //  - tanggal spesifik (YYYY-MM-DD) -> filter periode itu saja
-    const periodeAkhir = p.get('periode_akhir');
-    if (periodeAkhir === 'all') {
-      // no-op, tidak difilter
-    } else if (periodeAkhir) {
-      conds.push(`periode_akhir = $${i++}`);
-      vals.push(periodeAkhir);
-    } else {
-      conds.push(`periode_akhir = (SELECT MAX(periode_akhir) FROM kertas_stok)`);
-    }
-
-    const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
+    const { where, params } = buildKertasFilters(req.nextUrl.searchParams);
 
     const rows = await query(
       `SELECT id, produk, jenis_kertas, gramasi::FLOAT, merk, ukuran_kertas,
               lebar, panjang, unit, saldo_awal::FLOAT, masuk::FLOAT, keluar::FLOAT, saldo_akhir::FLOAT,
-              TO_CHAR(periode_awal, 'YYYY-MM-DD') AS periode_awal, 
+              TO_CHAR(periode_awal, 'YYYY-MM-DD') AS periode_awal,
               TO_CHAR(periode_akhir, 'YYYY-MM-DD') AS periode_akhir,
               periode_label, keterangan, created_at
        FROM kertas_stok
        ${where}
-       -- UBAH BAGIAN ORDER BY DI BAWAH INI
-       ORDER BY 
-         jenis_kertas, 
-         gramasi, 
-         merk, 
-         -- Sort 1: Urutkan alfabet aslinya (tanpa angka)
-         regexp_replace(produk, '\\d', '', 'g'), 
-         -- Sort 2: Ekstrak angkanya saja dan ubah ke FLOAT agar 100 < 1001
+       ORDER BY
+         jenis_kertas,
+         gramasi,
+         merk,
+         -- Sort 1: urutkan alfabet aslinya (tanpa angka)
+         regexp_replace(produk, '\\d', '', 'g'),
+         -- Sort 2: ekstrak angkanya saja dan ubah ke FLOAT agar 100 < 1001
          NULLIF(regexp_replace(produk, '\\D', '', 'g'), '')::FLOAT`,
-      vals
+      params,
     );
 
     return NextResponse.json({ success: true, data: rows });

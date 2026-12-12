@@ -1,7 +1,14 @@
+// app/api/kertas/summary/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { getTokenFromRequest, hasMenuAccess } from '@/lib/auth';
 import { query, initDb } from '@/lib/db';
+import { buildKertasFilters, andWhere, UKURAN_EXPR } from '@/lib/kertasFilters';
 
+// GET /api/kertas/summary?jenis_kertas=&merk=&ukuran=&gramasi=&periode_akhir=
+//
+// Total & opsi dropdown mengikuti filter yang sama dengan /api/kertas.
+// Opsi tiap dropdown dihitung dari semua filter aktif KECUALI filternya
+// sendiri (cascading), supaya pilihan tidak menyempit ke satu nilai saja.
 export async function GET(req: NextRequest) {
   try {
     const payload = await getTokenFromRequest(req);
@@ -11,22 +18,14 @@ export async function GET(req: NextRequest) {
     }
     await initDb();
 
-    // Sama seperti /api/kertas: kosong -> data terbaru, 'all' -> semua
-    // periode, tanggal spesifik -> periode itu saja. Dipakai supaya KPI
-    // cards & daftar jenis/merk konsisten dengan tabel yang sedang dilihat.
-    const periodeAkhir = req.nextUrl.searchParams.get('periode_akhir');
-    const vals: unknown[] = [];
-    let where = '';
-    if (periodeAkhir === 'all') {
-      where = '';
-    } else if (periodeAkhir) {
-      where = 'WHERE periode_akhir = $1';
-      vals.push(periodeAkhir);
-    } else {
-      where = 'WHERE periode_akhir = (SELECT MAX(periode_akhir) FROM kertas_stok)';
-    }
+    const sp = req.nextUrl.searchParams;
+    const full       = buildKertasFilters(sp);
+    const optJenis   = buildKertasFilters(sp, ['jenis_kertas']);
+    const optMerk    = buildKertasFilters(sp, ['merk']);
+    const optUkuran  = buildKertasFilters(sp, ['ukuran']);
+    const optGramasi = buildKertasFilters(sp, ['gramasi']);
 
-    const [summary, jenis, merk, periodeRows] = await Promise.all([
+    const [summary, jenis, merk, ukuran, gramasi, periodeRows] = await Promise.all([
       query<{
         total_produk: string;
         total_masuk: string;
@@ -39,28 +38,44 @@ export async function GET(req: NextRequest) {
            COALESCE(SUM(keluar), 0)       AS total_keluar,
            COALESCE(SUM(saldo_akhir), 0)  AS total_saldo
          FROM kertas_stok
-         ${where}`,
-        vals
+         ${full.where}`,
+        full.params,
       ),
-      query<{ jenis_kertas: string }>(
-        `SELECT DISTINCT jenis_kertas FROM kertas_stok
-         ${where ? where + " AND" : "WHERE"} jenis_kertas IS NOT NULL AND jenis_kertas != ''
-         ORDER BY jenis_kertas`,
-        vals
+      query<{ v: string }>(
+        `SELECT DISTINCT jenis_kertas AS v FROM kertas_stok
+         ${andWhere(optJenis.where, `jenis_kertas IS NOT NULL AND jenis_kertas != ''`)}
+         ORDER BY 1`,
+        optJenis.params,
       ),
-      query<{ merk: string }>(
-        `SELECT DISTINCT merk FROM kertas_stok
-         ${where ? where + " AND" : "WHERE"} merk IS NOT NULL AND merk != ''
-         ORDER BY merk`,
-        vals
+      query<{ v: string }>(
+        `SELECT DISTINCT merk AS v FROM kertas_stok
+         ${andWhere(optMerk.where, `merk IS NOT NULL AND merk != ''`)}
+         ORDER BY 1`,
+        optMerk.params,
+      ),
+      // Urut berdasarkan lebar lalu panjang (angka), bukan alfabet teks
+      query<{ v: string }>(
+        `SELECT v FROM (
+           SELECT DISTINCT lebar::float8 AS l, panjang::float8 AS p, ${UKURAN_EXPR} AS v
+           FROM kertas_stok
+           ${andWhere(optUkuran.where, `lebar > 0 AND panjang > 0`)}
+         ) x
+         ORDER BY l, p`,
+        optUkuran.params,
+      ),
+      query<{ v: number }>(
+        `SELECT DISTINCT gramasi::float8 AS v FROM kertas_stok
+         ${andWhere(optGramasi.where, `gramasi > 0`)}
+         ORDER BY 1`,
+        optGramasi.params,
       ),
       // Daftar semua periode yang tersedia (tidak ikut filter di atas),
       // dipakai untuk isi dropdown pilihan periode di UI.
       query<{ periode_akhir: string; periode_label: string | null }>(
-        `SELECT DISTINCT TO_CHAR(periode_akhir, 'YYYY-MM-DD') AS periode_akhir, periode_label 
+        `SELECT DISTINCT TO_CHAR(periode_akhir, 'YYYY-MM-DD') AS periode_akhir, periode_label
          FROM kertas_stok
          WHERE periode_akhir IS NOT NULL
-         ORDER BY periode_akhir DESC`
+         ORDER BY periode_akhir DESC`,
       ),
     ]);
 
@@ -72,8 +87,10 @@ export async function GET(req: NextRequest) {
         total_masuk: Number(s.total_masuk),
         total_keluar: Number(s.total_keluar),
         total_saldo: Number(s.total_saldo),
-        jenis_list: jenis.map(r => r.jenis_kertas),
-        merk_list: merk.map(r => r.merk),
+        jenis_list: jenis.map(r => r.v),
+        merk_list: merk.map(r => r.v),
+        ukuran_list: ukuran.map(r => r.v),
+        gramasi_list: gramasi.map(r => Number(r.v)),
         periode_options: periodeRows.map(r => ({
           periode_akhir: r.periode_akhir,
           label: r.periode_label ?? r.periode_akhir,
