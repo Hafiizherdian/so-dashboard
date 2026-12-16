@@ -81,6 +81,9 @@ export async function GET(req: NextRequest) {
             COALESCE(SUM(p.sisa_lbr), 0)::float8 AS sisa_lbr,
             COALESCE(SUM(p.sisa_rim), 0)::float8 AS sisa_rim,
             COALESCE(SUM(p.sisa_ton), 0)::float8 AS sisa_ton,
+            COALESCE(SUM(p.order_ton), 0)::float8 AS order_ton,
+            -- % sisa = total sisa ton / total order ton (NULL kalau order_ton kosong / 0)
+            (COALESCE(SUM(p.sisa_ton), 0) / NULLIF(SUM(p.order_ton), 0) * 100)::float8 AS persen_sisa,
             (p.harga_per_kg)::float8 AS harga_per_kg,
             COALESCE(SUM(p.value), 0)::float8     AS value
           ${BASE}${full.where}

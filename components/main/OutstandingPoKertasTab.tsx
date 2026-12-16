@@ -24,6 +24,8 @@ export interface PoRow {
   sisa_lbr: number;
   sisa_rim: number;
   sisa_ton: number;
+  order_ton: number;
+  persen_sisa: number | null;               // sisa_ton / order_ton * 100
   harga_per_kg: number;
   value: number;
 }
@@ -34,7 +36,7 @@ interface FilterState { no_po: string; supplier: string; jenis_kertas: string; u
 
 type SortKey =
   | 'tanggal_po' | 'estimasi_tanggal_terima' | 'supplier' | 'produk' | 'no_po' | 'ukuran' | 'nama_job'
-  | 'sisa_pcs' | 'sisa_lbr' | 'sisa_rim' | 'sisa_ton' | 'harga_per_kg' | 'value';
+  | 'order_ton' | 'sisa_pcs' | 'sisa_lbr' | 'sisa_rim' | 'sisa_ton' | 'persen_sisa' | 'harga_per_kg' | 'value';
 type SortDir = 'asc' | 'desc';
 
 const FILTER_INIT: FilterState = { no_po: 'all', supplier: 'all', jenis_kertas: 'all', ukuran: 'all', bulan: 'all' };
@@ -52,10 +54,12 @@ const COLUMNS: { key: SortKey; label: string; right?: boolean }[] = [
   { key: 'no_po',                   label: 'PO' },
   { key: 'ukuran',                  label: 'Ukuran' },
   { key: 'nama_job',                label: 'Nama Job' },
+  { key: 'order_ton',           label: 'Order Ton',      right: true },
   { key: 'sisa_pcs',                label: 'Sum of Sisa Pcs', right: true },
   { key: 'sisa_lbr',                label: 'Sum of Sisa Lbr', right: true },
   { key: 'sisa_rim',                label: 'Sum of Sisa Rim', right: true },
   { key: 'sisa_ton',                label: 'Sum of Sisa Ton', right: true },
+  { key: 'persen_sisa',           label: '% Sisa',        right: true },
   { key: 'harga_per_kg',            label: 'Harga per Kg',    right: true },
   { key: 'value',                   label: 'Sum of Value',    right: true },
 ];
@@ -72,6 +76,9 @@ const DECIMALS: Partial<Record<SortKey, number>> = { sisa_pcs: 0, sisa_lbr: 0, s
 function fmtNum(n: number | null | undefined, decimals = 0): string {
   if (n === null || n === undefined || isNaN(n)) return '—';
   return n.toLocaleString('id-ID', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+function fmtPct(n: number | null | undefined): string {
+  return n === null || n === undefined || isNaN(n) ? '—' : `${fmtNum(n, 1)}%`;
 }
 function fmtRb(n: number): string {
     return `${(n / 10_000).toLocaleString('id-ID', { maximumFractionDigits: 1})}`
@@ -212,7 +219,11 @@ useEffect(() => {
 
   const totals = useMemo(() => {
     const sum = (key: keyof PoRow) => sorted.reduce((s, r) => s + (Number(r[key]) || 0), 0);
+    const order_ton = sum('order_ton');
+    const sisa_ton = sum('sisa_ton');
     return {
+      order_ton,
+      persen_sisa: order_ton > 0 ? (sisa_ton / order_ton) * 100 : null,
       sisa_pcs: sum('sisa_pcs'), sisa_lbr: sum('sisa_lbr'), sisa_rim: sum('sisa_rim'),
       sisa_ton: sum('sisa_ton'), value: sum('value'),
       harga_per_kg: sum('harga_per_kg')
@@ -300,6 +311,11 @@ useEffect(() => {
             border: border(cBorder),
         };
 
+        if (c.key === 'persen_sisa') {
+            return row.persen_sisa === null
+                ? { t: 's', v: '—', s }
+                : { t: 'n', v: row.persen_sisa / 100, z: '0.0%', s };
+        }
         if (isNum) return { t: 'n', v: Number(row[c.key as keyof PoRow]) || 0, z: numFmt(c.key), s };
         if (c.key === 'tanggal_po' || c.key === 'estimasi_tanggal_terima') {
             return { t: 's', v: fmtDate(row[c.key]), s };   // teks bahasa Indonesia, sama dengan di aplikasi
@@ -327,6 +343,12 @@ useEffect(() => {
             t: 'n', v: totals[c.key], z: numFmt(c.key),
             s: { ...footStyle, alignment: { vertical: 'center', horizontal: 'right' } },
             };
+        case 'persen_sisa': {
+            const s = { ...footStyle, alignment: { vertical: 'center', horizontal: 'right' } };
+            return totals.persen_sisa === null
+                ? { t: 's', v: '—', s }
+                : { t: 'n', v: totals.persen_sisa / 100, z: '0.0%', s };
+        }
         default:
             return { t: 's', v: '', s: footStyle };
         }
@@ -651,6 +673,9 @@ useEffect(() => {
                       content = fmtNum(row[c.key], DECIMALS[c.key] ?? 0);
                       if (c.key === 'sisa_ton' || c.key === 'value') extra = { fontWeight: 700 };
                       break;
+                    case 'persen_sisa':
+                      content = fmtPct(row.persen_sisa);
+                      break;
                     default:
                       content = (row[c.key] as string | null) ?? '—';
                   }
@@ -678,10 +703,12 @@ useEffect(() => {
             <td style={{ ...tfS, ...getStickyTf('tanggal_po'), background: t.infoBg }}>TOTAL</td>
             <td style={{ ...tfS, ...getStickyTf('estimasi_tanggal_terima'), fontSize: 10, background: t.infoBg }}>{fmtNum(totalRows)} baris</td>
             <td colSpan={5} style={{ ...tfS, background: t.infoBg }} />
+            <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.order_ton, 2)}</td>
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.sisa_pcs)}</td>
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.sisa_lbr)}</td>
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.sisa_rim, 2)}</td>
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.sisa_ton, 2)}</td>
+            <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtPct(totals.persen_sisa)}</td>
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.harga_per_kg, 2)}</td>
             <td style={{ ...tfS, textAlign: 'right', background: t.infoBg }}>{fmtNum(totals.value)}</td>
           </tr>
@@ -719,6 +746,10 @@ useEffect(() => {
               <div style={{ display: 'flex', flex: 1, flexDirection: 'column', gap: 1, padding: '4px 6px', borderRadius: 6, background: t.warnBg }}>
                 <span style={{ fontSize: 10, color: t.text, fontFamily: FONT_MONO }}>SISA TON</span>
                 <span style={{ fontSize: 12, fontWeight: 800, color: t.text, fontFamily: FONT_MONO }}>{fmtNum(row.sisa_ton, 2)}</span>
+              </div>
+              <div style={{ display: 'flex', flex: 1, flexDirection: 'column', gap: 1, padding: '4px 6px', borderRadius: 6, background: t.warnBg }}>
+                <span style={{ fontSize: 10, color: t.text, fontFamily: FONT_MONO }}>% SISA</span>
+                <span style={{ fontSize: 12, fontWeight: 800, color: t.text, fontFamily: FONT_MONO }}>{fmtPct(row.persen_sisa)}</span>
               </div>
               <div style={{ display: 'flex', flex: 1, flexDirection: 'column', gap: 1, padding: '4px 6px', borderRadius: 6, background: t.warnBg }}>
                 <span style={{ fontSize: 10, color: t.text, fontFamily: FONT_MONO }}>VALUE</span>
@@ -789,10 +820,12 @@ useEffect(() => {
         {detailRow('Produk', selectedRow.produk ?? '—')}
         {detailRow('Ukuran', selectedRow.ukuran ?? '—')}
         {detailRow('Nama Job', selectedRow.nama_job ?? '—')}
+        {detailRow('Order Ton', fmtNum(selectedRow.order_ton, 2))}
         {detailRow('Sisa Pcs', fmtNum(selectedRow.sisa_pcs))}
         {detailRow('Sisa Lbr', fmtNum(selectedRow.sisa_lbr))}
         {detailRow('Sisa Rim', fmtNum(selectedRow.sisa_rim, 2))}
         {detailRow('Sisa Ton', fmtNum(selectedRow.sisa_ton, 2))}
+        {detailRow('% Sisa', fmtPct(selectedRow.persen_sisa))}
         {detailRow('Harga Per Kg', fmtNum(selectedRow.harga_per_kg))}
         {detailRow('Value', fmtNum(selectedRow.value))}
         <div style={{ height: 40 }} />
