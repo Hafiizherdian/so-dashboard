@@ -511,7 +511,7 @@ function SessionGuard({ children }: { children: React.ReactNode }) {
 const DATA_TABS: TabId[] = ['overview','penjualan','so','outstanding'];
 
 function DashboardInner() {
-  const [theme,setTheme]=useState<Theme>('dark');
+  const [theme,setTheme]=useState<Theme>('light');
   const [tab,setTab]=useState<TabId>('overview');
   const [collapsed,setCollapsed]=useState(false);
   const {isMobile,isTablet}=useBreakpoint();
