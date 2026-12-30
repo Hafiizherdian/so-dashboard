@@ -526,8 +526,8 @@ function DashboardInner() {
   const [availH,setAvailH]=useState(600);
   const mainRef=useRef<HTMLDivElement>(null);
 
-  useEffect(()=>{ try { const s=localStorage.getItem('so-theme') as Theme; if(s==='dark'||s==='light')setTheme(s); } catch{} },[]);
-  const applyTheme=(v:Theme)=>{ setTheme(v); try { localStorage.setItem('so-theme',v); } catch{} };
+  useEffect(()=>{ try { const s=localStorage.getItem('so-theme-v2') as Theme; if(s==='dark'||s==='light')setTheme(s); } catch{} },[]);
+  const applyTheme=(v:Theme)=>{ setTheme(v); try { localStorage.setItem('so-theme-v2',v); } catch{} };
 
   useEffect(()=>{ if(isTablet) setCollapsed(true); },[isTablet]);
 
